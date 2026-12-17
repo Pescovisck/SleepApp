@@ -1,7 +1,12 @@
 package com.sleepapp.rhythm.ui
 
-import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import com.sleepapp.rhythm.health.HealthConnectSleepSink
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,6 +58,13 @@ fun RhythmUi(graph: AppGraph) {
     val home by viewModel.state.collectAsState(initial = null)
     val need by graph.settings.sleepNeed.collectAsState(initial = Duration.ofHours(8))
     var page by remember { mutableStateOf(Page.HOME) }
+    var healthConnected by remember { mutableStateOf<Boolean?>(null) }
+    val healthLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        healthConnected = it.containsAll(HealthConnectSleepSink.PERMISSIONS)
+        scope.launch { syncPending(graph.sessions, graph.sink) }
+    }
+    LaunchedEffect(page) { if (page == Page.SETTINGS) healthConnected = graph.sink.hasPermission() }
+    val versionName = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
 
     when (page) {
         Page.HOME -> home?.let { state ->
@@ -88,8 +100,22 @@ fun RhythmUi(graph: AppGraph) {
         Page.SETTINGS -> SettingsScreen(
             bedtime = usualBedtime,
             need = need,
+            healthConnected = healthConnected,
+            versionName = versionName,
             onBedtime = { scope.launch { graph.settings.setUsualBedtime(it) } },
             onNeed = { scope.launch { graph.settings.setSleepNeed(it) } },
+            onHealthConnect = {
+                when {
+                    healthConnected == true ->
+                        context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context))
+                    healthConnectAvailable(context) -> healthLauncher.launch(HealthConnectSleepSink.PERMISSIONS)
+                    else -> openHealthConnectInstall(context)
+                }
+            },
+            onBattery = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+            onSourceCode = {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Pescovisck/SleepApp")))
+            },
             onExport = {
                 scope.launch {
                     val csv = graph.signalLog.exportSignalLog()

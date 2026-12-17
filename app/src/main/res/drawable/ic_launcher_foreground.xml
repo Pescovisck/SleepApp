@@ -2,8 +2,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- crescent moon inside the adaptive-icon safe zone -->
+    <!-- crescent moon and a small star, inside the adaptive-icon safe zone -->
     <path
         android:fillColor="#FFE9A8"
-        android:pathData="M60,30 A24,24 0 1 0 78,64 A19,19 0 1 1 60,30 Z" />
+        android:pathData="M58,30 A24,24 0 1 0 78,64 A19,19 0 1 1 58,30 Z" />
+    <path
+        android:fillColor="#FFE9A8"
+        android:pathData="M72,32 L74,37 L79,38.5 L74,40 L72,45 L70,40 L65,38.5 L70,37 Z" />
 </vector>
