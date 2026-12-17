@@ -14,9 +14,13 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.sleepapp.rhythm.AppGraph
 import com.sleepapp.rhythm.RhythmApp
 import com.sleepapp.rhythm.domain.DetectorConfig
+import com.sleepapp.rhythm.domain.SleepSession
+import com.sleepapp.rhythm.domain.learnBedtime
 import com.sleepapp.rhythm.domain.relevantWindow
+import com.sleepapp.rhythm.ui.MorningNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +72,11 @@ class NightMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        requestTick()
+        when (intent?.action) {
+            ACTION_FORCE_START -> scope.launch { mutex.withLock { activeRunner()?.forceStart(Instant.now()) } }
+            ACTION_FORCE_END -> scope.launch { mutex.withLock { activeRunner()?.forceEnd(Instant.now()) } }
+            else -> requestTick()
+        }
         return START_STICKY
     }
 
@@ -82,17 +90,32 @@ class NightMonitorService : Service() {
         scope.launch { mutex.withLock { tick() } }
     }
 
+    private suspend fun activeRunner(): NightRunner? {
+        val graph = (application as RhythmApp).graph
+        if (graph.settings.usualBedtime.first() == null) return null // onboarding not finished
+        return runner ?: NightRunner.create(
+            DetectorConfig(), { UUID.randomUUID().toString() },
+            graph.sessions, graph.settings, graph.sink, graph.signalLog,
+            onSaved = { afterNightSaved(graph, it) },
+        ).also { runner = it }
+    }
+
+    /** Morning summary, then nudge the usual bedtime toward how the user really sleeps. */
+    private suspend fun afterNightSaved(graph: AppGraph, session: SleepSession) {
+        MorningNotifier(this).post(session)
+        val zone = ZoneId.systemDefault()
+        val recent = graph.sessions.observeSince(session.end.minus(Duration.ofDays(14))).first()
+        graph.settings.usualBedtime.first()?.let { graph.settings.setUsualBedtime(learnBedtime(it, recent, zone)) }
+    }
+
     private suspend fun tick() {
         val graph = (application as RhythmApp).graph
         val bedtime = graph.settings.usualBedtime.first()
-        if (bedtime == null) { // onboarding not finished
+        val active = activeRunner()
+        if (bedtime == null || active == null) {
             stopSelf()
             return
         }
-        val active = runner ?: NightRunner.create(
-            DetectorConfig(), { UUID.randomUUID().toString() },
-            graph.sessions, graph.settings, graph.sink, graph.signalLog,
-        ).also { runner = it }
 
         val now = Instant.now()
         val window = relevantWindow(now, bedtime, ZoneId.systemDefault())
@@ -114,12 +137,18 @@ class NightMonitorService : Service() {
 
     companion object {
         const val ACTION_TICK = "com.sleepapp.rhythm.TICK"
+        const val ACTION_FORCE_START = "com.sleepapp.rhythm.FORCE_START"
+        const val ACTION_FORCE_END = "com.sleepapp.rhythm.FORCE_END"
         private const val CHANNEL_ID = "tracking"
         private const val NOTIFICATION_ID = 1
         private val TICK_EVERY: Duration = Duration.ofMinutes(5)
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, NightMonitorService::class.java))
+        }
+
+        fun command(context: Context, action: String) {
+            ContextCompat.startForegroundService(context, Intent(context, NightMonitorService::class.java).setAction(action))
         }
     }
 }

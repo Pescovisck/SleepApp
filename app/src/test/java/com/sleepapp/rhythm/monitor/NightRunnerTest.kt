@@ -95,4 +95,17 @@ class NightRunnerTest {
         r.forceEnd(at(45))
         assertEquals(Duration.ofMinutes(45), repo.sessions.values.single().duration)
     }
+
+    @Test
+    fun onSavedIsCalledOnceForFinishedSession() = runBlocking {
+        val saved = mutableListOf<com.sleepapp.rhythm.domain.SleepSession>()
+        val r = NightRunner.create(
+            DetectorConfig(), { "id${ids++}" }, repo, settings, sink, SignalLog(dao),
+            onSaved = { saved += it },
+        )
+        r.quietNight(0, 300)
+        r.windowClosed(at(301))
+        assertEquals(1, saved.size)
+        assertEquals(at(301), saved.single().end)
+    }
 }

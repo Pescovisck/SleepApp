@@ -7,6 +7,7 @@ import com.sleepapp.rhythm.domain.DetectorConfig
 import com.sleepapp.rhythm.domain.DetectorEvent
 import com.sleepapp.rhythm.domain.Signals
 import com.sleepapp.rhythm.domain.SleepDetector
+import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.health.SleepSink
 import com.sleepapp.rhythm.health.syncPending
 import java.time.Instant
@@ -26,6 +27,7 @@ class NightRunner private constructor(
     private val settings: SettingsRepository,
     private val sink: SleepSink,
     private val log: SignalLog,
+    private val onSaved: suspend (SleepSession) -> Unit,
 ) {
     suspend fun tick(s: Signals): DetectorEvent? = step { detector.also { log.logSignals(s) }.onSignals(s) }
 
@@ -40,6 +42,7 @@ class NightRunner private constructor(
         if (event is DetectorEvent.Ended) {
             repo.save(event.session)
             syncPending(repo, sink)
+            onSaved(event.session)
         }
         settings.saveDetectorState(detector.snapshot())
         return event
@@ -53,10 +56,11 @@ class NightRunner private constructor(
             settings: SettingsRepository,
             sink: SleepSink,
             log: SignalLog,
+            onSaved: suspend (SleepSession) -> Unit = {},
         ): NightRunner {
             val restored = settings.loadDetectorState()
             val detector = if (restored != null) SleepDetector(config, newId, restored) else SleepDetector(config, newId)
-            return NightRunner(detector, repo, settings, sink, log)
+            return NightRunner(detector, repo, settings, sink, log, onSaved)
         }
     }
 }
