@@ -1,0 +1,10 @@
+Leave your phone on the side table and go to sleep. Rhythm notices when you stop using it, and when you pick it up in the morning, so your sleep is recorded without any buttons to press and nothing to wear.
+
+- Automatic: sleep starts and ends by itself, using the phone's screen, motion and light. No microphone.
+- Health Connect: every night is saved as a sleep session, so it shows up in Google Health next to your exercise and other data.
+- Sleep debt: see how far behind you are over the last 14 nights.
+- Energy rhythm: a curve of your likely highs and lows through the day, based on when you woke up and how much sleep you owe.
+- Easy fixes: a morning summary lets you correct the times in a tap.
+- Private: no ads, no account, no cloud. Your data stays on your phone. Open source under Apache 2.0.
+
+Rhythm is a wellness tool, not a medical device.

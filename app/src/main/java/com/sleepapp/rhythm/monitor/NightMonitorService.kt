@@ -10,13 +10,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.sleepapp.rhythm.AppGraph
 import com.sleepapp.rhythm.RhythmApp
 import com.sleepapp.rhythm.domain.DetectorConfig
+import com.sleepapp.rhythm.domain.Signals
 import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.domain.learnBedtime
 import com.sleepapp.rhythm.domain.relevantWindow
@@ -61,7 +64,10 @@ class NightMonitorService : Service() {
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // specialUse only exists from Android 14; older versions take the type declared in the manifest.
+        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        else ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -120,11 +126,22 @@ class NightMonitorService : Service() {
         val now = Instant.now()
         val window = relevantWindow(now, bedtime, ZoneId.systemDefault())
         if (!now.isBefore(window.start) && now.isBefore(window.end)) {
-            active.tick(sampler.sample(now))
+            active.tick(sampleAwake(now))
             scheduleAlarm(minOf(now.plus(TICK_EVERY), window.end))
         } else {
             active.windowClosed(now)
             scheduleAlarm(window.start)
+        }
+    }
+
+    /** Sensor reads take a few seconds; hold the CPU awake just long enough to finish them. */
+    private suspend fun sampleAwake(now: Instant): Signals {
+        val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rhythm:sample")
+        lock.acquire(WAKE_LOCK_MAX_MS)
+        try {
+            return sampler.sample(now)
+        } finally {
+            if (lock.isHeld) lock.release()
         }
     }
 
@@ -142,6 +159,7 @@ class NightMonitorService : Service() {
         private const val CHANNEL_ID = "tracking"
         private const val NOTIFICATION_ID = 1
         private val TICK_EVERY: Duration = Duration.ofMinutes(5)
+        private const val WAKE_LOCK_MAX_MS = 15_000L
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, NightMonitorService::class.java))
