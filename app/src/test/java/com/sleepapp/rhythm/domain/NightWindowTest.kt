@@ -68,3 +68,27 @@ class NightWindowTest {
         assertEquals(LocalTime.of(23, 0), learnBedtime(LocalTime.of(23, 0), s, utc))
     }
 }
+
+class RelevantWindowTest {
+    private val utc = ZoneOffset.UTC
+    private val bedtime = LocalTime.of(0, 30) // after midnight: Review Focus 1
+
+    @Test
+    fun insideWindowReturnsThatWindow() {
+        val w = relevantWindow(Instant.parse("2026-12-17T03:00:00Z"), bedtime, utc)
+        assertEquals(Instant.parse("2026-12-16T22:30:00Z"), w.start)
+        assertEquals(Instant.parse("2026-12-17T12:30:00Z"), w.end)
+    }
+
+    @Test
+    fun outsideWindowReturnsNextWindow() {
+        val w = relevantWindow(Instant.parse("2026-12-17T15:00:00Z"), bedtime, utc)
+        assertEquals(Instant.parse("2026-12-17T22:30:00Z"), w.start)
+    }
+
+    @Test
+    fun justBeforeWindowStartReturnsThatWindow() {
+        val w = relevantWindow(Instant.parse("2026-12-17T22:29:00Z"), bedtime, utc)
+        assertEquals(Instant.parse("2026-12-17T22:30:00Z"), w.start)
+    }
+}

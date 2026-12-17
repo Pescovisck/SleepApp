@@ -1,0 +1,125 @@
+package com.sleepapp.rhythm.monitor
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.sleepapp.rhythm.RhythmApp
+import com.sleepapp.rhythm.domain.DetectorConfig
+import com.sleepapp.rhythm.domain.relevantWindow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * Stays alive while tracking is on, but only samples inside the night window.
+ * It wakes on screen/power events and on an alarm about every 5 minutes (a
+ * once-a-minute cadence would need a wake lock and drain the battery).
+ */
+class NightMonitorService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mutex = Mutex()
+    private var runner: NightRunner? = null
+    private val sampler by lazy { SignalSampler(this) }
+
+    private val events = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = requestTick()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val channel = NotificationChannel(CHANNEL_ID, "Sleep tracking", NotificationManager.IMPORTANCE_MIN)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Sleep tracking is on")
+            .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .build()
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        ContextCompat.registerReceiver(this, events, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        requestTick()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(events)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun requestTick() {
+        scope.launch { mutex.withLock { tick() } }
+    }
+
+    private suspend fun tick() {
+        val graph = (application as RhythmApp).graph
+        val bedtime = graph.settings.usualBedtime.first()
+        if (bedtime == null) { // onboarding not finished
+            stopSelf()
+            return
+        }
+        val active = runner ?: NightRunner.create(
+            DetectorConfig(), { UUID.randomUUID().toString() },
+            graph.sessions, graph.settings, graph.sink, graph.signalLog,
+        ).also { runner = it }
+
+        val now = Instant.now()
+        val window = relevantWindow(now, bedtime, ZoneId.systemDefault())
+        if (!now.isBefore(window.start) && now.isBefore(window.end)) {
+            active.tick(sampler.sample(now))
+            scheduleAlarm(minOf(now.plus(TICK_EVERY), window.end))
+        } else {
+            active.windowClosed(now)
+            scheduleAlarm(window.start)
+        }
+    }
+
+    private fun scheduleAlarm(at: Instant) {
+        val intent = Intent(this, NightMonitorService::class.java).setAction(ACTION_TICK)
+        val pending = PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        getSystemService(AlarmManager::class.java)
+            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pending)
+    }
+
+    companion object {
+        const val ACTION_TICK = "com.sleepapp.rhythm.TICK"
+        private const val CHANNEL_ID = "tracking"
+        private const val NOTIFICATION_ID = 1
+        private val TICK_EVERY: Duration = Duration.ofMinutes(5)
+
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, NightMonitorService::class.java))
+        }
+    }
+}

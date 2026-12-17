@@ -49,3 +49,12 @@ fun learnBedtime(current: LocalTime, recent: List<SleepSession>, zone: ZoneId): 
     val median = if (deltas.size % 2 == 1) deltas[mid] else (deltas[mid - 1] + deltas[mid]) / 2
     return current.plusMinutes(median.toLong().coerceIn(-MAX_STEP_MINUTES, MAX_STEP_MINUTES))
 }
+
+/** The window containing [now], or else the next one to open. Handles bedtimes after midnight. */
+fun relevantWindow(now: Instant, usualBedtime: LocalTime, zone: ZoneId): NightWindow {
+    val today = now.atZone(zone).toLocalDate()
+    return (-1L..1L)
+        .map { nightWindowFor(usualBedtime, today.plusDays(it), zone) }
+        .sortedBy { it.start }
+        .first { it.end.isAfter(now) }
+}
