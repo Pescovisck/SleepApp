@@ -118,7 +118,7 @@ class TimelineTest {
 
     @Test fun `chooseAxis keeps the previous axis when the night only moved a little`() {
         val moved = chooseAxis(axis, at(2026, 12, 17, 5, 0), at(2026, 12, 17, 13, 0), at(2026, 12, 17, 14, 0), zone)
-        assertEquals(axis, moved)
+        assertEquals(axis.start, moved.start)
     }
 
     @Test fun `chooseAxis builds a new one when the night leaves the previous axis`() {
@@ -126,14 +126,23 @@ class TimelineTest {
         assertEquals(at(2026, 12, 15, 18, 0), chosen.start)
     }
 
-    @Test fun `chooseAxis builds a new one when now runs past the end of the previous axis`() {
-        val chosen = chooseAxis(axis, at(2026, 12, 17, 23, 0), at(2026, 12, 18, 7, 0), at(2026, 12, 18, 5, 0), zone)
-        assertTrue(chosen != axis)
-        assertTrue(!chosen.end.isBefore(at(2026, 12, 18, 5, 0)))
+    @Test fun `the axis always reaches 26 hours past now so the rest of the day is visible`() {
+        val chosen = chooseAxis(axis, at(2026, 12, 16, 23, 0), at(2026, 12, 17, 7, 0), at(2026, 12, 17, 14, 0), zone)
+        assertEquals(axis.start, chosen.start)
+        assertEquals(at(2026, 12, 18, 16, 0), chosen.end)
     }
 
-    @Test fun `chooseAxis without a previous axis is the default one`() =
-        assertEquals(axis, chooseAxis(null, at(2026, 12, 16, 23, 0), at(2026, 12, 17, 7, 0), at(2026, 12, 17, 9, 0), zone))
+    @Test fun `a long-open screen keeps growing downward without moving the top`() {
+        val later = chooseAxis(axis, at(2026, 12, 16, 23, 0), at(2026, 12, 17, 7, 0), at(2026, 12, 18, 5, 30), zone)
+        assertEquals(axis.start, later.start)
+        assertTrue(!later.end.isBefore(at(2026, 12, 19, 7, 30)))
+    }
+
+    @Test fun `chooseAxis without a previous axis starts from the default one`() {
+        val chosen = chooseAxis(null, at(2026, 12, 16, 23, 0), at(2026, 12, 17, 7, 0), at(2026, 12, 17, 9, 0), zone)
+        assertEquals(axis.start, chosen.start)
+        assertEquals(at(2026, 12, 18, 11, 0), chosen.end)
+    }
 
     @Test fun `moveEnd never pushes the end into the future even when the night starts too close to now`() {
         val late = night(now.minus(Duration.ofMinutes(30)), now.minus(Duration.ofMinutes(5)))

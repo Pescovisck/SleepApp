@@ -9,6 +9,7 @@ private val AXIS_LENGTH: Duration = Duration.ofHours(36)
 private val MIN_NIGHT: Duration = Duration.ofMinutes(90)
 private val MAX_NIGHT: Duration = Duration.ofHours(16)
 private val PLACEHOLDER_LENGTH: Duration = Duration.ofHours(7)
+private val AHEAD: Duration = Duration.ofHours(26)
 private val MISSING_AFTER: Duration = Duration.ofHours(36)
 private const val SNAP_MILLIS = 15 * 60 * 1000L
 
@@ -41,13 +42,22 @@ fun fitAxis(axis: TimelineAxis, nightStart: Instant, nightEnd: Instant, zone: Zo
  * never makes the whole timeline jump to another day; otherwise a fresh one is built around the night.
  */
 fun chooseAxis(previous: TimelineAxis?, nightStart: Instant, nightEnd: Instant, now: Instant, zone: ZoneId): TimelineAxis {
-    if (previous != null &&
+    val base = if (previous != null &&
         !nightStart.isBefore(previous.start.plus(Duration.ofHours(1))) &&
         !nightEnd.isAfter(previous.end.minus(Duration.ofHours(1))) &&
-        !now.isBefore(previous.start) && !now.isAfter(previous.end.minus(Duration.ofHours(2)))
-    ) return previous
-    val middle = nightStart.plus(Duration.between(nightStart, nightEnd).dividedBy(2))
-    return fitAxis(timelineAxis(middle, zone), nightStart, nightEnd, zone)
+        !now.isBefore(previous.start)
+    ) previous else {
+        val middle = nightStart.plus(Duration.between(nightStart, nightEnd).dividedBy(2))
+        fitAxis(timelineAxis(middle, zone), nightStart, nightEnd, zone)
+    }
+    return reachPastNow(base, now, zone)
+}
+
+/** Lets the axis grow at the bottom only (so nothing shifts) until it covers the rest of the day and the night after. */
+private fun reachPastNow(axis: TimelineAxis, now: Instant, zone: ZoneId): TimelineAxis {
+    val needed = now.plus(AHEAD).atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS).toInstant()
+    val wanted = if (needed.isBefore(now.plus(AHEAD))) needed.plus(Duration.ofHours(1)) else needed
+    return if (wanted.isAfter(axis.end)) TimelineAxis(axis.start, wanted) else axis
 }
 
 /** Rounds to the nearest quarter hour; exact midpoints round up. */
