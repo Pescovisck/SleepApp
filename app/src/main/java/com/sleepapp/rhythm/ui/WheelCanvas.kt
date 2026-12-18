@@ -1,10 +1,14 @@
 package com.sleepapp.rhythm.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sleepapp.rhythm.domain.SleepSession
+import com.sleepapp.rhythm.domain.angleDeltaDays
 import com.sleepapp.rhythm.domain.angleToHour
 import com.sleepapp.rhythm.domain.energyAt
 import com.sleepapp.rhythm.domain.hourToAngle
@@ -50,7 +55,7 @@ private val LOW_ENERGY = Color(0xFF3B3F8F)
 
 internal fun energyColor(level: Int): Color = lerp(LOW_ENERGY, EnergyAmber, ((level - 20) / 75f).coerceIn(0f, 1f))
 
-private fun hoursFrom(dayStart: Instant, t: Instant): Double = Duration.between(dayStart, t).toMillis() / 3_600_000.0
+internal fun hoursFrom(dayStart: Instant, t: Instant): Double = Duration.between(dayStart, t).toMillis() / 3_600_000.0
 
 /**
  * One day as a circle: midnight at the top, clockwise. The ring's thickness and colour are the energy; the
@@ -68,6 +73,11 @@ fun WheelRing(
     onPreview: (SleepSession?) -> Unit,
     onCommit: () -> Unit,
     onTapNight: () -> Unit,
+    cam: Float,
+    open: Float,
+    onTravelStart: () -> Unit,
+    onTravel: (Double) -> Unit,
+    onTravelEnd: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
@@ -91,9 +101,13 @@ fun WheelRing(
     val latestTap by rememberUpdatedState(onTapNight)
     val latestEditable by rememberUpdatedState(editable)
     val latestSleeping by rememberUpdatedState(sleeping)
+    val latestOpen by rememberUpdatedState(open)
+    val latestTravelStart by rememberUpdatedState(onTravelStart)
+    val latestTravel by rememberUpdatedState(onTravel)
+    val latestTravelEnd by rememberUpdatedState(onTravelEnd)
     val dayFont = robotoFlex()
 
-    Canvas(
+    Box(
         modifier.pointerInput(zone) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -110,7 +124,7 @@ fun WheelRing(
                 val bedH = hoursFrom(dayStart, s.start)
                 val wakeH = hoursFrom(dayStart, s.end)
                 val edge = when {
-                    !latestEditable -> null
+                    !latestEditable || latestOpen > 0.05f -> null
                     !latestSleeping && (down.position - handle(bedH)).getDistance() <= grab -> WheelEdge.BED
                     (down.position - handle(wakeH)).getDistance() <= grab -> WheelEdge.WAKE
                     else -> null
@@ -130,18 +144,41 @@ fun WheelRing(
                     }
                     latestCommit()
                 } else {
-                    val up = waitForUpOrCancellation()
-                    if (up != null && (up.position - down.position).getDistance() < viewConfiguration.touchSlop && latestEditable) {
-                        val v = up.position - c
+                    val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                    if (slop == null) {
+                        // a tap: on the sleep arc it opens the exact-times dialog
+                        val v = down.position - c
                         val dist = v.getDistance()
                         val tapHour = angleToHour(atan2(v.y.toDouble(), v.x.toDouble()))
                         val span = ((tapHour - bedH) % 24 + 24) % 24
-                        if (dist in (radius - 24.dp.toPx())..(radius + 24.dp.toPx()) && span <= hoursFrom(s.start, s.end)) latestTap()
+                        if (latestEditable && latestOpen < 0.05f && dist in (radius - 24.dp.toPx())..(radius + 24.dp.toPx()) && span <= hoursFrom(s.start, s.end)) latestTap()
+                    } else {
+                        // turning the wheel: one finger revolution is one day
+                        latestTravelStart()
+                        var prev = atan2((down.position.y - c.y).toDouble(), (down.position.x - c.x).toDouble())
+                        val samples = ArrayDeque<Pair<Long, Double>>()
+                        var lastMove = down.uptimeMillis
+                        fun step(change: androidx.compose.ui.input.pointer.PointerInputChange) {
+                            val angle = atan2((change.position.y - c.y).toDouble(), (change.position.x - c.x).toDouble())
+                            val delta = angleDeltaDays(prev, angle)
+                            prev = angle
+                            samples.addLast(change.uptimeMillis to delta)
+                            while (samples.size > 1 && change.uptimeMillis - samples.first().first > 100) samples.removeFirst()
+                            lastMove = change.uptimeMillis
+                            latestTravel(delta)
+                        }
+                        step(slop)
+                        drag(slop.id) { change -> change.consume(); step(change) }
+                        val idle = android.os.SystemClock.uptimeMillis() - lastMove
+                        val span = (samples.lastOrNull()?.first ?: 0L) - (samples.firstOrNull()?.first ?: 0L)
+                        val velocity = if (idle > 80 || span < 20) 0.0 else samples.sumOf { it.second } / (span / 1000.0)
+                        latestTravelEnd(velocity)
                     }
                 }
             }
         },
     ) {
+      Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - open }) {
         val c = center
         val radius = min(size.width, size.height) * RING_FRACTION
         val ringW = 22.dp.toPx()
@@ -198,10 +235,16 @@ fun WheelRing(
         val dm = measurer.measure(date.format(DateTimeFormatter.ofPattern("d MMM")), TextStyle(fontSize = 13.sp, color = labelColor))
         drawText(weekday, topLeft = Offset(c.x - weekday.size.width / 2f, c.y - weekday.size.height / 2f - 8.dp.toPx()))
         drawText(dm, topLeft = Offset(c.x - dm.size.width / 2f, c.y + weekday.size.height / 2f - 10.dp.toPx()))
+      }
+      if (open > 0.01f) {
+        Canvas(Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = open }) {
+            drawTunnel(state, zone, cam, open, min(size.width, size.height) * RING_FRACTION, measurer, sleepColor, labelColor, onSurface)
+        }
+      }
     }
 }
 
-private const val RING_FRACTION = 0.30f
+internal const val RING_FRACTION = 0.30f
 
 private fun DrawScope.drawSleepArc(
     s: SleepSession, day: WheelDay, dayStart: Instant, c: Offset, radius: Float, ringW: Float,

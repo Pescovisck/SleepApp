@@ -1,5 +1,8 @@
 package com.sleepapp.rhythm.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,12 +27,24 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import com.sleepapp.rhythm.domain.WHEEL_DAYS_AHEAD
+import com.sleepapp.rhythm.domain.WHEEL_DAYS_BACK
+import com.sleepapp.rhythm.domain.clampCamera
+import com.sleepapp.rhythm.domain.settleTarget
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.domain.energyAt
@@ -61,7 +76,26 @@ fun WheelHomeScreen(
     onEditNight: (session: SleepSession, canDelete: Boolean) -> Unit,
     onSettings: () -> Unit,
 ) {
-    var selected by remember { mutableIntStateOf(0) }
+    // Travelling: `cam` is the camera's place in days, `open` how far the tunnel has opened; at rest open is 0
+    // and cam is a whole day.
+    var settled by remember { mutableIntStateOf(0) }
+    var cam by remember { mutableFloatStateOf(0f) }
+    var open by remember { mutableFloatStateOf(0f) }
+    var travelJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val selected = if (open > 0.01f) cam.roundToInt().coerceIn(-WHEEL_DAYS_BACK, WHEEL_DAYS_AHEAD) else settled
+    fun beginTravel() {
+        travelJob?.cancel()
+        travelJob = scope.launch { animate(open, 1f, animationSpec = tween(180)) { v, _ -> open = v } }
+    }
+    fun glideTo(target: Int) {
+        travelJob?.cancel()
+        settled = target
+        travelJob = scope.launch {
+            launch { animate(cam, target.toFloat(), animationSpec = tween(450, easing = FastOutSlowInEasing)) { v, _ -> cam = v } }
+            launch { delay(250); animate(open, 0f, animationSpec = tween(200)) { v, _ -> open = v } }
+        }
+    }
     val day = state.day(selected)
     val base = nightSession(day, state.now)
     val editable = isEditable(day, state.now)
@@ -91,28 +125,34 @@ fun WheelHomeScreen(
                     if (s != null) { if (sleeping) onEndSleep(s.end) else onNightChanged(s) }
                 },
                 onTapNight = { onEditNight(base, day.night is DayNight.Recorded) },
+                cam = cam, open = open,
+                onTravelStart = { beginTravel() },
+                onTravel = { delta -> cam = clampCamera(cam + delta).toFloat() },
+                onTravelEnd = { velocity -> glideTo(settleTarget(cam.toDouble(), velocity)) },
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).heightIn(max = 340.dp).padding(horizontal = 8.dp),
             )
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${dayLabel(day.date, state.now.atZone(zone).toLocalDate())} · energy through the day",
                     style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 if (selected != 0) {
                     Text(
                         "Back to today",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.align(Alignment.CenterEnd)
+                        modifier = Modifier.padding(start = 8.dp)
                             .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50))
-                            .clickable { selected = 0 }
+                            .clickable { beginTravel(); glideTo(0) }
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
             }
             DayCurve(
                 state = state, day = shownDay, session = shown, zone = zone,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).graphicsLayer { alpha = 1f - 0.65f * open },
             )
         }
     }
