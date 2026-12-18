@@ -98,7 +98,7 @@ fun HomeState.withPreview(session: SleepSession, now: Instant): HomeState {
     )
 }
 
-private fun nextDefaultWake(after: Instant, zone: ZoneId): Instant {
+internal fun nextDefaultWake(after: Instant, zone: ZoneId): Instant {
     val date = after.atZone(zone).toLocalDate()
     val seven = defaultWake(date, zone)
     return if (seven.isAfter(after)) seven else defaultWake(date.plusDays(1), zone)
