@@ -59,6 +59,9 @@ fun RhythmUi(graph: AppGraph) {
     }
     val viewModel = remember { HomeViewModel(graph.sessions, graph.settings, Instant::now, zone) }
     val home by viewModel.state.collectAsState(initial = null)
+    val wheelViewModel = remember { WheelViewModel(graph.sessions, graph.settings, Instant::now, zone) }
+    val wheel by wheelViewModel.state.collectAsState(initial = null)
+    var wheelEditing by remember { mutableStateOf<Pair<SleepSession, Boolean>?>(null) }
     val need by graph.settings.sleepNeed.collectAsState(initial = Duration.ofHours(8))
     val themeMode by graph.settings.themeMode.collectAsState(initial = ThemeMode.DARK)
     val homeStyle by graph.settings.homeStyle.collectAsState(initial = HomeStyle.TIMELINE)
@@ -79,7 +82,29 @@ fun RhythmUi(graph: AppGraph) {
     }
 
     when (page) {
-        Page.HOME -> if (homeStyle == HomeStyle.WHEEL) WheelHomeScreen(onSettings = { page = Page.SETTINGS }) else home?.let { state ->
+        Page.HOME -> if (homeStyle == HomeStyle.WHEEL) wheel?.let { wheelState ->
+            WheelHomeScreen(
+                wheelState, zone,
+                onNightChanged = { night -> scope.launch { saveNight(graph.sessions, graph.sink, night) } },
+                onEndSleep = { at -> NightMonitorService.command(context, NightMonitorService.ACTION_FORCE_END, at) },
+                onEditNight = { session, canDelete -> wheelEditing = session to canDelete },
+                onSettings = { page = Page.SETTINGS },
+            )
+            wheelEditing?.let { (session, canDelete) ->
+                NightDialog(
+                    session, zone,
+                    onSave = { edited -> wheelEditing = null; scope.launch { saveNight(graph.sessions, graph.sink, edited) } },
+                    onDelete = if (canDelete) ({
+                        wheelEditing = null
+                        scope.launch {
+                            graph.sessions.delete(session.id)
+                            runCatching { graph.sink.delete(session.id) }
+                        }
+                    }) else null,
+                    onDismiss = { wheelEditing = null },
+                )
+            }
+        } else home?.let { state ->
             HomeScreen(
                 state, zone,
                 onNightChanged = { night -> scope.launch { saveNight(graph.sessions, graph.sink, night) } },
