@@ -370,11 +370,11 @@ private fun EdgeBadge(text: String, x: Float, y: Float, editing: Boolean, dashed
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier
             .offset { IntOffset(x.roundToInt(), y.roundToInt() - (BADGE_HEIGHT / 2).roundToPx()) }
             .height(BADGE_HEIGHT)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(50))
             .border(if (editing || dashed) 2.dp else 1.dp, border, RoundedCornerShape(50))
             .padding(horizontal = 12.dp)
             .wrapContentHeight(Alignment.CenterVertically),
@@ -389,7 +389,7 @@ private fun GrabHandle(x: Float, y: Float, editing: Boolean) {
             .offset { IntOffset(x.roundToInt(), y.roundToInt() - (BADGE_HEIGHT / 2).roundToPx()) }
             .size(width = 44.dp, height = BADGE_HEIGHT)
             .background(
-                if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                 RoundedCornerShape(50),
             )
             .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
@@ -397,7 +397,7 @@ private fun GrabHandle(x: Float, y: Float, editing: Boolean) {
     ) {
         Icon(
             painterResource(R.drawable.ic_drag_handle), contentDescription = null,
-            tint = if (editing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+            tint = if (editing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(20.dp),
         )
     }
