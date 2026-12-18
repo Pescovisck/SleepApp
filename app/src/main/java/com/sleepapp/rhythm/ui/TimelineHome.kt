@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +48,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.sleepapp.rhythm.R
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -328,37 +332,73 @@ private fun NightBlockView(
                 )
                 .then(if (sleeping) Modifier else Modifier.clickable(onClick = onEditNight)),
         ) {
-            Text(
-                when {
-                    missing -> "Drag to add last night"
-                    sleeping -> "Sleeping…"
-                    else -> formatDuration(shown.duration)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = if (missing) outline else onContainer,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
-            )
-            EdgeTime(formatClock(shown.start, zone), Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp), missing, onContainer)
-            EdgeTime(if (sleeping) "now" else formatClock(shown.end, zone), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp), missing, onContainer)
-            if (startHandle) GripBar(Modifier.align(Alignment.TopCenter), onContainer)
-            if (endHandle) GripBar(Modifier.align(Alignment.BottomCenter), onContainer)
+            if (missing || sleeping) {
+                Text(
+                    if (missing) "Drag to add last night" else "Sleeping…",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (missing) outline else onContainer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
+                )
+            } else {
+                Text(
+                    formatDuration(shown.duration),
+                    style = MaterialTheme.typography.displayMedium.copy(fontFamily = robotoFlex(wdth = 125f, slnt = 0f, wght = 650)),
+                    color = onContainer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
+                )
+            }
         }
+        // Times and grab handles sit on the border itself, half in and half out of the block.
+        val rightX = left + widthPx
+        EdgeBadge(formatClock(shown.start, zone), left + 16.dp.toPxLocal(density), yOf(shown.start), editing, missing)
+        EdgeBadge(if (sleeping) "now" else formatClock(shown.end, zone), left + 16.dp.toPxLocal(density), yOf(shown.end), editing, missing)
+        if (startHandle) GrabHandle(rightX - 16.dp.toPxLocal(density) - 44.dp.toPxLocal(density), yOf(shown.start), editing)
+        if (endHandle) GrabHandle(rightX - 16.dp.toPxLocal(density) - 44.dp.toPxLocal(density), yOf(shown.end), editing)
     }
 }
 
-@Composable
-private fun GripBar(modifier: Modifier, color: Color) {
-    Box(modifier.height(HANDLE_HEIGHT).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(width = 36.dp, height = 4.dp).background(color.copy(alpha = 0.6f), RoundedCornerShape(2.dp)))
-    }
-}
+private fun androidx.compose.ui.unit.Dp.toPxLocal(density: androidx.compose.ui.unit.Density): Float = with(density) { toPx() }
 
+private val BADGE_HEIGHT = 28.dp
+
+/** A start or end time that sits on the border of the block. */
 @Composable
-private fun EdgeTime(text: String, modifier: Modifier, dashed: Boolean, onContainer: Color) {
+private fun EdgeBadge(text: String, x: Float, y: Float, editing: Boolean, dashed: Boolean) {
+    val border = MaterialTheme.colorScheme.primary
     Text(
-        text, style = MaterialTheme.typography.titleSmall,
-        color = if (dashed) MaterialTheme.colorScheme.onSurfaceVariant else onContainer,
-        modifier = modifier,
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .offset { IntOffset(x.roundToInt(), y.roundToInt() - (BADGE_HEIGHT / 2).roundToPx()) }
+            .height(BADGE_HEIGHT)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(50))
+            .border(if (editing || dashed) 2.dp else 1.dp, border, RoundedCornerShape(50))
+            .padding(horizontal = 12.dp)
+            .wrapContentHeight(Alignment.CenterVertically),
     )
+}
+
+/** A small pill with a grip icon: the place to hold and drag an edge. */
+@Composable
+private fun GrabHandle(x: Float, y: Float, editing: Boolean) {
+    Box(
+        Modifier
+            .offset { IntOffset(x.roundToInt(), y.roundToInt() - (BADGE_HEIGHT / 2).roundToPx()) }
+            .size(width = 44.dp, height = BADGE_HEIGHT)
+            .background(
+                if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                RoundedCornerShape(50),
+            )
+            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_drag_handle), contentDescription = null,
+            tint = if (editing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }
