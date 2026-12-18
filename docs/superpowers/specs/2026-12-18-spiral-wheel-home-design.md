@@ -1,6 +1,6 @@
 # Wheel home screen (circle at rest, spiral tunnel while travelling): design
 
-Extends `2026-12-17-home-redesign-design.md` and replaces its vertical timeline. Branch: `feature/spiral-timeline`. Everything else there stands: dark by default, Roboto Flex numbers, Material icons, press-morph buttons, 15 minute snapping, live preview while dragging, exact-times dialog, Health Connect write on release.
+Extends `2026-12-17-home-redesign-design.md`. The wheel is a second **home style**, chosen in Settings; the vertical timeline ("Timeline", calendar style) stays as it is and stays the default. A third style, "Thread", is a later task (see `docs/superpowers/backlog.md`). Branch: `feature/spiral-timeline`. Everything else there stands: dark by default, Roboto Flex numbers, Material icons, press-morph buttons, 15 minute snapping, live preview while dragging, exact-times dialog, Health Connect write on release.
 
 Interactive mockups (open in a browser, Google Fonts needed): `docs/design/spiral-wheel-mock.html` (the travelling interaction, with a slider standing in for the wheel) and `docs/design/wheel-states-mock.html` (earlier sketch of resting / turning / settled).
 
@@ -55,7 +55,7 @@ Top to bottom, no page scroll:
 ## Data and logic
 
 - New pure-Kotlin day model in `domain`: for a date, the night (session whose end falls on it, else none), the wake instant (night end, else default 07:00), the planned bedtime/wake for future days, and the energy samples anchored to that wake (existing `energyCurve`, which already repeats every 24 h).
-- `HomeState` becomes: the selected day, the list of day models for the window (-7 to +2), debt, `now`, and the night block state (Recorded / Sleeping / Missing, per day). Existing `moveStart`, `moveEnd`, `snapToQuarter`, `adjustTimes`, `saveNight`, `withPreview` are reused.
+- `WheelState` holds: the list of day models for the window (-7 to +2), debt, `now` and the usual bedtime. Each day's night is one of Recorded / Sleeping / Missing / Planned (Planned for future days and for today before a night can have ended). Existing `moveStart`, `moveEnd`, `snapToQuarter`, `adjustTimes`, `saveNight`, `withPreview` are reused.
 - Pure functions with JVM tests: angle ↔ time, finger angle → travelled days (including wrap-around), fling → target day (clamped to the window), perspective radius/opacity for a depth, day label (already exists), window limits.
 - `Timeline.kt` axis code and `TimelineHome.kt` are removed when the wheel replaces them; `moveStart/moveEnd` stay.
 
