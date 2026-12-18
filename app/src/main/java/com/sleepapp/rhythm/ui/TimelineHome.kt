@@ -95,8 +95,8 @@ fun TimelineHome(
         val widthPx = with(density) { maxWidth.toPx() }
         val labelPx = with(density) { LABEL_WIDTH.toPx() }
         val blockLeft = labelPx + with(density) { 8.dp.toPx() }
-        val blockWidthPx = (widthPx - blockLeft) * 0.36f
-        val curveLeft = blockLeft + blockWidthPx + with(density) { 48.dp.toPx() }
+        val blockWidthPx = widthPx - blockLeft - with(density) { 12.dp.toPx() }
+        val curveLeft = blockLeft + with(density) { 12.dp.toPx() }
         val curveWidth = widthPx - curveLeft - with(density) { 12.dp.toPx() }
 
         Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -304,12 +304,11 @@ private fun NightBlockView(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
             )
+            EdgeTime(formatClock(shown.start, zone), Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp), missing, onContainer)
+            EdgeTime(if (sleeping) "now" else formatClock(shown.end, zone), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp), missing, onContainer)
             if (startHandle) GripBar(Modifier.align(Alignment.TopCenter), onContainer)
             if (endHandle) GripBar(Modifier.align(Alignment.BottomCenter), onContainer)
         }
-        // Start and end times sit beside the edges they belong to.
-        EdgeTime(formatClock(shown.start, zone), left + widthPx, yOf(shown.start), missing)
-        EdgeTime(if (sleeping) "now" else formatClock(shown.end, zone), left + widthPx, yOf(shown.end), missing)
     }
 }
 
@@ -321,11 +320,10 @@ private fun GripBar(modifier: Modifier, color: Color) {
 }
 
 @Composable
-private fun EdgeTime(text: String, x: Float, y: Float, dashed: Boolean) {
+private fun EdgeTime(text: String, modifier: Modifier, dashed: Boolean, onContainer: Color) {
     Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = if (dashed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.offset { IntOffset((x + 8.dp.toPx()).roundToInt(), y.roundToInt() - 10.dp.roundToPx()) },
+        text, style = MaterialTheme.typography.titleSmall,
+        color = if (dashed) MaterialTheme.colorScheme.onSurfaceVariant else onContainer,
+        modifier = modifier,
     )
 }
