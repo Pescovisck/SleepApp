@@ -230,7 +230,10 @@ private fun NightBlockView(
         is NightBlock.Missing -> night.placeholder
         is NightBlock.Sleeping -> SleepSession("sleeping", night.since, maxOf(now, night.since.plusSeconds(60)), SleepSession.Source.AUTO)
     }
-    var preview by remember(base) { mutableStateOf<SleepSession?>(null) }
+    // Not keyed on `base`: the drag coroutine below lives across recompositions and must keep writing to
+    // the very same state object the screen reads, or the block stops following the finger.
+    var preview by remember { mutableStateOf<SleepSession?>(null) }
+    LaunchedEffect(base) { preview = null }
     var dragging by remember { mutableStateOf<Edge?>(null) }
     val shown = preview ?: base
     // Tell the screen about the dragged night so the header and the energy curve follow it live.
@@ -297,10 +300,10 @@ private fun NightBlockView(
                     val proposed = dragToInstant(axis, change.position.y - grab, hourPx)
                     val moved = if (edge == Edge.START) moveStart(currentBase, proposed) else moveEnd(currentBase, proposed, currentNow)
                     val movedEdge = if (edge == Edge.START) moved.start else moved.end
+                    latest = moved
+                    preview = moved
                     if (movedEdge != lastEdge) {
                         lastEdge = movedEdge
-                        latest = moved
-                        preview = moved
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 }
