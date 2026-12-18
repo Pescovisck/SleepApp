@@ -92,6 +92,14 @@ fun TimelineHome(
     fun yOf(t: Instant): Float = Duration.between(axis.start, t).toMillis() / 3_600_000f * hourPx
     val totalHours = Duration.between(axis.start, axis.end).toHours().toInt()
     val scroll = rememberScrollState()
+    // Every local midnight on the axis, so the days can be told apart.
+    val today = now.atZone(zone).toLocalDate()
+    val midnights = remember(axis, zone) {
+        generateSequence(axis.start.atZone(zone).toLocalDate().plusDays(1)) { it.plusDays(1) }
+            .map { it to it.atStartOfDay(zone).toInstant() }
+            .takeWhile { !it.second.isAfter(axis.end) }
+            .toList()
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewportPx = with(density) { maxHeight.toPx() }
@@ -166,6 +174,7 @@ fun TimelineHome(
                     left = blockLeft, widthPx = blockWidthPx,
                     onNightChanged = onNightChanged, onEndSleep = onEndSleep, onEditNight = onEditNight, onPreview = onPreview,
                 )
+                midnights.forEach { (date, at) -> DayTag(dayLabel(date, today), yOf(at)) }
             }
         }
     }
@@ -399,6 +408,26 @@ private fun GrabHandle(x: Float, y: Float, editing: Boolean) {
             painterResource(R.drawable.ic_drag_handle), contentDescription = null,
             tint = if (editing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** Names the day that starts at this midnight line. */
+@Composable
+private fun DayTag(text: String, y: Float) {
+    // Drawn above the night block so the boundary stays visible across it.
+    Box(Modifier.fillMaxWidth().offset { IntOffset(0, y.roundToInt() - 1.dp.roundToPx()) }.height(2.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)))
+    Box(Modifier.fillMaxWidth().offset { IntOffset(0, y.roundToInt() - 11.dp.roundToPx()) }) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 4.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }
