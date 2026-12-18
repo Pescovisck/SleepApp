@@ -14,8 +14,13 @@ import java.time.LocalTime
 
 enum class ThemeMode { DARK, LIGHT, SYSTEM }
 
+/** Which drawing of the home screen to show. */
+enum class HomeStyle { TIMELINE, WHEEL }
+
 interface SettingsRepository {
     val themeMode: Flow<ThemeMode>
+    val homeStyle: Flow<HomeStyle>
+    suspend fun setHomeStyle(s: HomeStyle)
     suspend fun setThemeMode(m: ThemeMode)
     /** Null until onboarding has asked the user for their usual bedtime. */
     val usualBedtime: Flow<LocalTime?>
@@ -30,6 +35,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
     private val bedtimeKey = intPreferencesKey("bedtime_minute_of_day")
     private val needKey = intPreferencesKey("sleep_need_minutes")
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val homeStyleKey = stringPreferencesKey("home_style")
     private val stateKey = stringPreferencesKey("detector_state")
 
     override val usualBedtime: Flow<LocalTime?> =
@@ -40,6 +46,13 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
 
     override val themeMode: Flow<ThemeMode> =
         store.data.map { p -> ThemeMode.entries.firstOrNull { it.name == p[themeKey] } ?: ThemeMode.DARK }
+
+    override val homeStyle: Flow<HomeStyle> =
+        store.data.map { p -> HomeStyle.entries.firstOrNull { it.name == p[homeStyleKey] } ?: HomeStyle.TIMELINE }
+
+    override suspend fun setHomeStyle(s: HomeStyle) {
+        store.edit { it[homeStyleKey] = s.name }
+    }
 
     override suspend fun setThemeMode(m: ThemeMode) {
         store.edit { it[themeKey] = m.name }

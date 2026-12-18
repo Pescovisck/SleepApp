@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sleepapp.rhythm.AppGraph
 import com.sleepapp.rhythm.domain.SleepSession
+import com.sleepapp.rhythm.data.HomeStyle
 import com.sleepapp.rhythm.data.ThemeMode
 import com.sleepapp.rhythm.health.syncPending
 import com.sleepapp.rhythm.monitor.NightMonitorService
@@ -60,6 +61,7 @@ fun RhythmUi(graph: AppGraph) {
     val home by viewModel.state.collectAsState(initial = null)
     val need by graph.settings.sleepNeed.collectAsState(initial = Duration.ofHours(8))
     val themeMode by graph.settings.themeMode.collectAsState(initial = ThemeMode.DARK)
+    val homeStyle by graph.settings.homeStyle.collectAsState(initial = HomeStyle.TIMELINE)
     var page by remember { mutableStateOf(Page.HOME) }
     var healthConnected by remember { mutableStateOf<Boolean?>(null) }
     val healthLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -77,7 +79,7 @@ fun RhythmUi(graph: AppGraph) {
     }
 
     when (page) {
-        Page.HOME -> home?.let { state ->
+        Page.HOME -> if (homeStyle == HomeStyle.WHEEL) WheelHomeScreen(onSettings = { page = Page.SETTINGS }) else home?.let { state ->
             HomeScreen(
                 state, zone,
                 onNightChanged = { night -> scope.launch { saveNight(graph.sessions, graph.sink, night) } },
@@ -108,6 +110,8 @@ fun RhythmUi(graph: AppGraph) {
             need = need,
             themeMode = themeMode,
             onThemeMode = { scope.launch { graph.settings.setThemeMode(it) } },
+            homeStyle = homeStyle,
+            onHomeStyle = { scope.launch { graph.settings.setHomeStyle(it) } },
             healthConnected = healthConnected,
             versionName = versionName,
             onBedtime = { scope.launch { graph.settings.setUsualBedtime(it) } },

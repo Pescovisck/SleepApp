@@ -114,6 +114,13 @@ class StorageTest {
     }
 
     @Test
+    fun homeStyleDefaultsToTimelineAndRoundTrips() = runBlocking {
+        assertEquals(HomeStyle.TIMELINE, settings.homeStyle.first())
+        settings.setHomeStyle(HomeStyle.WHEEL)
+        assertEquals(HomeStyle.WHEEL, settings.homeStyle.first())
+    }
+
+    @Test
     fun detectorStateRoundTripAndClear() = runBlocking {
         val st = DetectorState(asleep = true, sessionStart = base, lastSignalAt = base)
         settings.saveDetectorState(st)

@@ -9,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
+import com.sleepapp.rhythm.data.HomeStyle
 import com.sleepapp.rhythm.data.ThemeMode
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,8 @@ fun SettingsScreen(
     need: Duration,
     themeMode: ThemeMode,
     onThemeMode: (ThemeMode) -> Unit,
+    homeStyle: HomeStyle,
+    onHomeStyle: (HomeStyle) -> Unit,
     healthConnected: Boolean?,
     versionName: String,
     onBedtime: (LocalTime) -> Unit,
@@ -59,6 +62,7 @@ fun SettingsScreen(
     var pickingBedtime by remember { mutableStateOf(false) }
     var pickingNeed by remember { mutableStateOf(false) }
     var pickingTheme by remember { mutableStateOf(false) }
+    var pickingStyle by remember { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pageColor = MaterialTheme.colorScheme.surfaceContainer
 
@@ -82,6 +86,8 @@ fun SettingsScreen(
             }
             SettingsSection("Appearance") {
                 SettingsItem(R.drawable.ic_contrast, "Theme", themeMode.label(), onClick = { pickingTheme = true })
+                SettingsDivider()
+                SettingsItem(R.drawable.ic_bedtime, "Home style", homeStyle.label(), onClick = { pickingStyle = true })
             }
             SettingsSection("Connections") {
                 SettingsItem(
@@ -105,6 +111,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (pickingStyle) HomeStyleDialog(homeStyle, { onHomeStyle(it); pickingStyle = false }, { pickingStyle = false })
     if (pickingTheme) ThemeDialog(themeMode, { onThemeMode(it); pickingTheme = false }, { pickingTheme = false })
     if (pickingBedtime) TimeDialog(bedtime, { onBedtime(it); pickingBedtime = false }, { pickingBedtime = false })
     if (pickingNeed) NeedDialog(need, { onNeed(it); pickingNeed = false }, { pickingNeed = false })
@@ -130,6 +137,33 @@ private fun ThemeDialog(current: ThemeMode, onPick: (ThemeMode) -> Unit, onDismi
                     ) {
                         RadioButton(selected = mode == current, onClick = { onPick(mode) })
                         Text(mode.label(), Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun HomeStyle.label() = when (this) {
+    HomeStyle.TIMELINE -> "Timeline"
+    HomeStyle.WHEEL -> "Wheel"
+}
+
+@Composable
+private fun HomeStyleDialog(current: HomeStyle, onPick: (HomeStyle) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Home style") },
+        text = {
+            Column {
+                HomeStyle.entries.forEach { style ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(style) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = style == current, onClick = { onPick(style) })
+                        Text(style.label(), Modifier.padding(start = 8.dp))
                     }
                 }
             }

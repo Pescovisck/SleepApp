@@ -2,6 +2,7 @@ package com.sleepapp.rhythm.testing
 
 import com.sleepapp.rhythm.data.SessionRepository
 import com.sleepapp.rhythm.data.SettingsRepository
+import com.sleepapp.rhythm.data.HomeStyle
 import com.sleepapp.rhythm.data.SignalDao
 import com.sleepapp.rhythm.data.ThemeMode
 import com.sleepapp.rhythm.data.SignalEntity
@@ -41,6 +42,8 @@ class FakeSettings : SettingsRepository {
     override val usualBedtime = MutableStateFlow<LocalTime?>(LocalTime.of(23, 0))
     override val sleepNeed = MutableStateFlow(Duration.ofHours(8))
     override val themeMode = MutableStateFlow(ThemeMode.DARK)
+    override val homeStyle = MutableStateFlow(HomeStyle.TIMELINE)
+    override suspend fun setHomeStyle(s: HomeStyle) { homeStyle.value = s }
     var state: DetectorState? = null
     override suspend fun setThemeMode(m: ThemeMode) { themeMode.value = m }
     override suspend fun setUsualBedtime(t: LocalTime) { usualBedtime.value = t }
