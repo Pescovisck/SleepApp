@@ -14,6 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import com.sleepapp.rhythm.R
 
 private const val RESTING_CORNER_PERCENT = 30
 private const val PRESSED_CORNER_PERCENT = 50
@@ -51,3 +57,18 @@ fun MorphButton(
         content = content,
     )
 }
+
+/** Roboto Flex (OFL): narrow and slightly slanted, for large numbers and titles. */
+@OptIn(ExperimentalTextApi::class)
+fun robotoFlex(wdth: Float = 50f, slnt: Float = -10f, wght: Int = 500): FontFamily = FontFamily(
+    Font(
+        R.font.roboto_flex,
+        weight = FontWeight(wght),
+        variationSettings = FontVariation.Settings(
+            FontVariation.Setting("wdth", wdth),
+            FontVariation.Setting("slnt", slnt),
+            FontVariation.weight(wght),
+            FontVariation.Setting("opsz", 144f),
+        ),
+    ),
+)
