@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sleepapp.rhythm.domain.SleepSession
-import com.sleepapp.rhythm.domain.energyAt
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -43,7 +42,9 @@ fun HomeScreen(
 ) {
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = Instant.now() } }
-    val level = energyAt(state.wake, now, state.debt)
+    var preview by remember { mutableStateOf<SleepSession?>(null) }
+    val shown = preview?.let { state.withPreview(it, now) } ?: state
+    val level = shown.nowLevel
 
     Scaffold(
         topBar = {
@@ -54,8 +55,8 @@ fun HomeScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding)) {
-            Header(state, zone, now, level)
-            TimelineHome(state, zone, now, onNightChanged, onEndSleep, onEditNight, Modifier.weight(1f))
+            Header(shown, zone, now, level)
+            TimelineHome(state, shown, zone, now, onNightChanged, onEndSleep, onEditNight, { preview = it }, Modifier.weight(1f))
         }
     }
 }

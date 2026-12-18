@@ -82,6 +82,21 @@ fun homeState(
     )
 }
 
+/** The state as it will look if the night being dragged is released where it is now. */
+fun HomeState.withPreview(session: SleepSession, now: Instant): HomeState {
+    val shown = when (night) {
+        is NightBlock.Sleeping -> return this
+        is NightBlock.Missing -> NightBlock.Missing(session)
+        is NightBlock.Recorded -> NightBlock.Recorded(session)
+    }
+    return copy(
+        lastNight = session, night = shown, wake = session.end,
+        curve = energyCurve(session.end, debt, axis.start, axis.end),
+        markers = energyMarkers(session.end, debt),
+        nowLevel = energyAt(session.end, now, debt),
+    )
+}
+
 private fun nextDefaultWake(after: Instant, zone: ZoneId): Instant {
     val date = after.atZone(zone).toLocalDate()
     val seven = defaultWake(date, zone)

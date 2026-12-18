@@ -73,11 +73,13 @@ private const val MIN_SLEEP_FOR_HANDLE_MINUTES = 90L
 @Composable
 fun TimelineHome(
     state: HomeState,
+    shown: HomeState,
     zone: ZoneId,
     now: Instant,
     onNightChanged: (SleepSession) -> Unit,
     onEndSleep: (Instant) -> Unit,
     onEditNight: () -> Unit,
+    onPreview: (SleepSession?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -110,8 +112,8 @@ fun TimelineHome(
                         val y = i * hourPx
                         drawLine(lineColor.copy(alpha = 0.5f), Offset(labelPx, y), Offset(size.width, y), strokeWidth = 1f)
                     }
-                    val raw = state.curve.map { p ->
-                        Offset(curveLeft + p.level / 100f * curveWidth, yOf(state.wake.plus(Duration.ofMinutes(p.minutesSinceWake.toLong()))))
+                    val raw = shown.curve.map { p ->
+                        Offset(curveLeft + p.level / 100f * curveWidth, yOf(shown.wake.plus(Duration.ofMinutes(p.minutesSinceWake.toLong()))))
                     }
                     // Levels are whole numbers, which shows as tiny steps; a light moving average evens them out.
                     val weights = floatArrayOf(1f, 2f, 3f, 2f, 1f)
@@ -147,7 +149,7 @@ fun TimelineHome(
                 }
 
                 for (day in -1L..1L) {
-                    listOf("Peak" to state.markers.peak, "Dip" to state.markers.dip, "Second wind" to state.markers.secondWind)
+                    listOf("Peak" to shown.markers.peak, "Dip" to shown.markers.dip, "Second wind" to shown.markers.secondWind)
                         .forEach { (label, t) ->
                             val at = t.plus(Duration.ofHours(24 * day))
                             if (!at.isBefore(axis.start) && !at.isAfter(axis.end)) EnergyChip(label, at, zone, ::yOf)
@@ -158,7 +160,7 @@ fun TimelineHome(
                 NightBlockView(
                     state = state, now = now, zone = zone, hourPx = hourPx, yOf = ::yOf,
                     left = blockLeft, widthPx = blockWidthPx,
-                    onNightChanged = onNightChanged, onEndSleep = onEndSleep, onEditNight = onEditNight,
+                    onNightChanged = onNightChanged, onEndSleep = onEndSleep, onEditNight = onEditNight, onPreview = onPreview,
                 )
             }
         }
@@ -218,6 +220,7 @@ private fun NightBlockView(
     onNightChanged: (SleepSession) -> Unit,
     onEndSleep: (Instant) -> Unit,
     onEditNight: () -> Unit,
+    onPreview: (SleepSession?) -> Unit,
 ) {
     val night = state.night
     val sleeping = night is NightBlock.Sleeping
@@ -230,6 +233,8 @@ private fun NightBlockView(
     var preview by remember(base) { mutableStateOf<SleepSession?>(null) }
     var dragging by remember { mutableStateOf<Edge?>(null) }
     val shown = preview ?: base
+    // Tell the screen about the dragged night so the header and the energy curve follow it live.
+    LaunchedEffect(preview) { onPreview(preview) }
     val axis = state.axis
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current

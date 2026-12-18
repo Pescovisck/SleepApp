@@ -115,4 +115,23 @@ class HomeViewModelTest {
         val late = Instant.parse("2026-12-17T23:30:00Z")
         assertEquals(Instant.parse("2026-12-18T23:00:00Z"), homeState(emptyList(), need, late, utc, bedtime).tonight)
     }
+
+    @Test
+    fun previewMovesTheWakeCurveAndHeaderWithTheDraggedNight() {
+        val state = homeState(listOf(night("a", "2026-12-17T06:32:00Z")), need, now, utc, bedtime)
+        val dragged = SleepSession("a", Instant.parse("2026-12-16T22:00:00Z"), Instant.parse("2026-12-17T08:00:00Z"), AUTO)
+        val p = state.withPreview(dragged, now)
+        assertEquals(dragged, (p.night as NightBlock.Recorded).session)
+        assertEquals(dragged.end, p.wake)
+        assertEquals(dragged.end.plus(Duration.ofMinutes(210)), p.markers.peak)
+        assertEquals(state.axis, p.axis)
+    }
+
+    @Test
+    fun previewDoesNothingWhileSleeping() {
+        val since = Instant.parse("2026-12-17T01:20:00Z")
+        val state = homeState(emptyList(), need, now, utc, bedtime, sleepingSince = since)
+        val dragged = SleepSession("x", since, Instant.parse("2026-12-17T09:00:00Z"), AUTO)
+        assertEquals(state, state.withPreview(dragged, now))
+    }
 }
