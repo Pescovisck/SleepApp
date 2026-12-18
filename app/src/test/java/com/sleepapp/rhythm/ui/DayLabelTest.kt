@@ -8,10 +8,10 @@ import java.util.Locale
 class DayLabelTest {
     private val today = LocalDate.of(2026, 12, 18)
 
-    @Test fun `today tomorrow and yesterday are named`() {
-        assertEquals("Today", dayLabel(today, today, Locale.ENGLISH))
-        assertEquals("Tomorrow", dayLabel(today.plusDays(1), today, Locale.ENGLISH))
-        assertEquals("Yesterday", dayLabel(today.minusDays(1), today, Locale.ENGLISH))
+    @Test fun `today tomorrow and yesterday are named and still show the date`() {
+        assertEquals("Today, Fri 18 Dec", dayLabel(today, today, Locale.ENGLISH))
+        assertEquals("Tomorrow, Sat 19 Dec", dayLabel(today.plusDays(1), today, Locale.ENGLISH))
+        assertEquals("Yesterday, Thu 17 Dec", dayLabel(today.minusDays(1), today, Locale.ENGLISH))
     }
 
     @Test fun `other days show weekday and date`() {
