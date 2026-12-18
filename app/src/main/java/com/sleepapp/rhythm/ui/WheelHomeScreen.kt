@@ -196,7 +196,7 @@ internal fun WheelHeader(day: WheelDay, session: SleepSession, state: WheelState
     val (big, small) = when (val n = day.night) {
         is DayNight.Recorded, is DayNight.Missing ->
             formatDuration(session.duration) to
-                (if (n is DayNight.Missing) "No night recorded, drag the arc to add it" else "${formatClock(session.start, zone)} to ${formatClock(session.end, zone)}")
+                (if (n is DayNight.Missing) "No night recorded, drag to add it" else "${formatClock(session.start, zone)} to ${formatClock(session.end, zone)}")
         is DayNight.Sleeping -> formatDuration(Duration.between(n.since, state.now)) to "Sleeping since ${formatClock(n.since, zone)}"
         is DayNight.Planned -> formatDuration(session.duration) to "Planned, from your usual bedtime"
     }

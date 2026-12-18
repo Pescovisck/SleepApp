@@ -115,7 +115,16 @@ fun ThreadCanvas(
         }
 
         // sleep capsules
-        days.forEach { day -> drawCapsule(day, shownSession(day, state.now, preview), cx, ::y, measurer, editing && preview?.offset == day.offset) }
+        days.forEach { day ->
+            val shown = shownSession(day, state.now, preview)
+            val active = editing && preview?.offset == day.offset
+            drawCapsule(day, shown, cx, ::y, measurer, active)
+            if (isEditable(day, state.now)) {
+                val sleeping = day.night is DayNight.Sleeping
+                if (!sleeping) drawEdgeControls(y(shown.start), cx, formatClock(shown.start, zone), measurer, active)
+                drawEdgeControls(y(shown.end), cx, if (sleeping) "now" else formatClock(shown.end, zone), measurer, active)
+            }
+        }
 
         // beads
         days.forEach { day ->
@@ -189,4 +198,25 @@ private fun DrawScope.drawCapsule(
         var ly = cy + 2.dp.toPx()
         lines.forEach { m -> drawText(m, topLeft = Offset(cx - m.size.width / 2f, ly)); ly += m.size.height }
     }
+}
+
+/** A time badge on the right border of the capsule and a grab pill on its left border, at the height [y]. */
+private fun DrawScope.drawEdgeControls(y: Float, cx: Float, time: String, measurer: TextMeasurer, active: Boolean) {
+    val half = CAPSULE_HALF_WIDTH.toPx()
+    val h = 22.dp.toPx()
+    val style = TextStyle(fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+    val label = measurer.measure(time, style)
+    val bw = label.size.width + 18.dp.toPx()
+    val bx = cx + half + 4.dp.toPx()
+    drawRoundRect(SleepIndigoDeep, Offset(bx, y - h / 2f), Size(bw, h), CornerRadius(h / 2f))
+    drawRoundRect(SleepIndigo, Offset(bx, y - h / 2f), Size(bw, h), CornerRadius(h / 2f), style = Stroke(if (active) 2.dp.toPx() else 1.dp.toPx()))
+    drawText(label, topLeft = Offset(bx + 9.dp.toPx(), y - label.size.height / 2f))
+    // grab pill
+    val gw = 38.dp.toPx()
+    val gx = cx - half - 4.dp.toPx() - gw
+    drawRoundRect(if (active) SleepIndigo else SleepIndigoDeep, Offset(gx, y - h / 2f), Size(gw, h), CornerRadius(h / 2f))
+    drawRoundRect(SleepIndigo, Offset(gx, y - h / 2f), Size(gw, h), CornerRadius(h / 2f), style = Stroke(1.2f.dp.toPx()))
+    val bar = if (active) Color.Black else Color.White
+    drawLine(bar, Offset(gx + gw / 2f - 6.dp.toPx(), y - 2.dp.toPx()), Offset(gx + gw / 2f + 6.dp.toPx(), y - 2.dp.toPx()), strokeWidth = 1.8f.dp.toPx(), cap = StrokeCap.Round)
+    drawLine(bar, Offset(gx + gw / 2f - 6.dp.toPx(), y + 2.dp.toPx()), Offset(gx + gw / 2f + 6.dp.toPx(), y + 2.dp.toPx()), strokeWidth = 1.8f.dp.toPx(), cap = StrokeCap.Round)
 }

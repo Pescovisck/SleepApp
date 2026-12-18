@@ -1,6 +1,21 @@
 package com.sleepapp.rhythm.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import java.time.Duration
+import com.sleepapp.rhythm.domain.moveEnd
+import com.sleepapp.rhythm.domain.moveStart
+import com.sleepapp.rhythm.domain.threadInstant
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,7 +75,15 @@ fun ThreadHomeScreen(
     val totalDp = threadY(windowStart, windowEnd).dp
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    // One state object for the whole drag, written by the gesture and read by the drawing.
     var preview by remember { mutableStateOf<ThreadPreview?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(state.days) { preview = null }
+    val latestState by rememberUpdatedState(state)
+    val latestPreview by rememberUpdatedState(preview)
+    val latestNightChanged by rememberUpdatedState(onNightChanged)
+    val latestEndSleep by rememberUpdatedState(onEndSleep)
+    val latestEditNight by rememberUpdatedState(onEditNight)
 
     Scaffold(
         topBar = {
@@ -86,8 +109,79 @@ fun ThreadHomeScreen(
                 Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     ThreadCanvas(
                         state = state, zone = zone, windowStart = windowStart, windowEnd = windowEnd,
-                        focusOffset = focus, preview = preview, editing = false,
-                        modifier = Modifier.fillMaxWidth().height(totalDp),
+                        focusOffset = focus, preview = preview, editing = editing,
+                        modifier = Modifier.fillMaxWidth().height(totalDp)
+                            .semantics {
+                                val fs = shownSession(focusDay, state.now, preview)
+                                contentDescription = "${dayLabel(focusDay.date, today)}. Sleep ${formatClock(fs.start, zone)} to ${formatClock(fs.end, zone)}, ${formatDuration(fs.duration)}."
+                                if (isEditable(focusDay, state.now)) {
+                                    val q = Duration.ofMinutes(15)
+                                    val base = nightSession(focusDay, state.now)
+                                    customActions = buildList {
+                                        if (focusDay.night !is DayNight.Sleeping) {
+                                            add(CustomAccessibilityAction("Bedtime 15 minutes earlier") { onNightChanged(moveStart(base, base.start.minus(q))); true })
+                                            add(CustomAccessibilityAction("Bedtime 15 minutes later") { onNightChanged(moveStart(base, base.start.plus(q))); true })
+                                        }
+                                        add(CustomAccessibilityAction("Wake up 15 minutes earlier") {
+                                            val moved = moveEnd(base, base.end.minus(q), state.now)
+                                            if (focusDay.night is DayNight.Sleeping) onEndSleep(moved.end) else onNightChanged(moved); true
+                                        })
+                                        if (focusDay.night !is DayNight.Sleeping) add(CustomAccessibilityAction("Wake up 15 minutes later") { onNightChanged(moveEnd(base, base.end.plus(q), state.now)); true })
+                                    }
+                                }
+                            }
+                            .pointerInput(zone, windowStart) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val st = latestState
+                                val cxPx = THREAD_X.toPx()
+                                val reach = 28.dp.toPx()
+                                fun yPx(t: Instant) = (threadY(windowStart, t) * density.density).toFloat()
+                                var hit: Triple<WheelDay, Boolean, SleepSession>? = null // day, isStart, shown night
+                                var tapped: WheelDay? = null
+                                if (kotlin.math.abs(down.position.x - cxPx) <= 64.dp.toPx()) {
+                                    for (d in st.days) {
+                                        if (!isEditable(d, st.now)) continue
+                                        val s = shownSession(d, st.now, latestPreview)
+                                        val top = yPx(s.start)
+                                        val bottom = yPx(s.end)
+                                        when {
+                                            d.night !is DayNight.Sleeping && kotlin.math.abs(down.position.y - top) <= reach -> { hit = Triple(d, true, s); break }
+                                            kotlin.math.abs(down.position.y - bottom) <= reach -> { hit = Triple(d, false, s); break }
+                                            down.position.y in top..bottom && kotlin.math.abs(down.position.x - cxPx) <= CAPSULE_HALF_WIDTH.toPx() -> tapped = d
+                                        }
+                                    }
+                                }
+                                if (hit != null) {
+                                    val (day, isStart, shown) = hit
+                                    val base = nightSession(day, st.now)
+                                    val edgeY = if (isStart) yPx(shown.start) else yPx(shown.end)
+                                    val grab = down.position.y - edgeY
+                                    val slop = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                                    if (slop != null) {
+                                        editing = true
+                                        try {
+                                            verticalDrag(slop.id) { change ->
+                                                change.consume()
+                                                val proposed = threadInstant(windowStart, ((change.position.y - grab) / density.density).toDouble())
+                                                val moved = if (isStart) moveStart(base, proposed) else moveEnd(base, proposed, st.now)
+                                                preview = ThreadPreview(day.offset, moved)
+                                            }
+                                        } finally {
+                                            editing = false
+                                        }
+                                        latestPreview?.let { p ->
+                                            if (day.night is DayNight.Sleeping) latestEndSleep(p.session.end) else latestNightChanged(p.session)
+                                        }
+                                    }
+                                } else if (tapped != null) {
+                                    val up = waitForUpOrCancellation()
+                                    if (up != null && (up.position - down.position).getDistance() < viewConfiguration.touchSlop) {
+                                        latestEditNight(nightSession(tapped, st.now), tapped.night is DayNight.Recorded)
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
                 if (abs(scroll.value - nowTarget) > viewportPx * 0.6f) {
