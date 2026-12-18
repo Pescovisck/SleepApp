@@ -1,10 +1,10 @@
 package com.sleepapp.rhythm.ui
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -229,7 +229,6 @@ private fun NightBlockView(
     }
     var preview by remember(base) { mutableStateOf<SleepSession?>(null) }
     var dragging by remember { mutableStateOf<Edge?>(null) }
-    var fingerX by remember { mutableStateOf(0f) }
     val shown = preview ?: base
     val axis = state.axis
     val haptics = LocalHapticFeedback.current
@@ -249,11 +248,11 @@ private fun NightBlockView(
     val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
     val outline = MaterialTheme.colorScheme.primary
     val widthDp = with(density) { widthPx.toDp() }
-    // The block glides to each quarter hour instead of jumping, which makes the snapping visible.
-    val glide = spring<Float>(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)
-    val topPx by animateFloatAsState(yOf(shown.start), glide, label = "blockTop")
-    val bottomPx by animateFloatAsState(yOf(shown.end), glide, label = "blockBottom")
-    val heightDp = with(density) { (bottomPx - topPx).coerceAtLeast(0f).toDp() }
+    val editing = dragging != null
+    // While an edge is held the block turns light with a border; on release it settles back to solid.
+    val fill by animateColorAsState(if (editing) container.copy(alpha = 0.3f) else container, label = "blockFill")
+    val borderWidth by animateDpAsState(if (editing) 2.dp else 0.dp, label = "blockBorder")
+    val heightDp = with(density) { (yOf(shown.end) - yOf(shown.start)).coerceAtLeast(0f).toDp() }
 
     val actions = buildList {
         if (startHandle) {
@@ -290,7 +289,6 @@ private fun NightBlockView(
                 try {
                 verticalDrag(slop.id) { change ->
                     change.consume()
-                    fingerX = change.position.x
                     val proposed = dragToInstant(axis, change.position.y - grab, hourPx)
                     val moved = if (edge == Edge.START) moveStart(currentBase, proposed) else moveEnd(currentBase, proposed, currentNow)
                     val movedEdge = if (edge == Edge.START) moved.start else moved.end
@@ -308,17 +306,17 @@ private fun NightBlockView(
     ) {
         Box(
             Modifier
-                .offset { IntOffset(left.roundToInt(), topPx.roundToInt()) }
+                .offset { IntOffset(left.roundToInt(), yOf(shown.start).roundToInt()) }
                 .width(widthDp)
                 .height(heightDp)
                 .semantics(mergeDescendants = true) { customActions = actions }
                 .then(
-                    if (missing) Modifier.drawBehind {
+                    if (missing && !editing) Modifier.drawBehind {
                         drawRoundRect(
                             outline, cornerRadius = CornerRadius(20.dp.toPx()),
                             style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f))),
                         )
-                    } else Modifier.background(container, RoundedCornerShape(20.dp)),
+                    } else Modifier.background(fill, RoundedCornerShape(20.dp)).then(if (borderWidth > 0.1.dp) Modifier.border(borderWidth, outline, RoundedCornerShape(20.dp)) else Modifier),
                 )
                 .then(if (sleeping) Modifier else Modifier.clickable(onClick = onEditNight)),
         ) {
@@ -337,34 +335,6 @@ private fun NightBlockView(
             EdgeTime(if (sleeping) "now" else formatClock(shown.end, zone), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp), missing, onContainer)
             if (startHandle) GripBar(Modifier.align(Alignment.TopCenter), onContainer)
             if (endHandle) GripBar(Modifier.align(Alignment.BottomCenter), onContainer)
-        }
-        dragging?.let { edge ->
-            val edgeInstant = if (edge == Edge.START) shown.start else shown.end
-            val edgeY = yOf(edgeInstant)
-            // A guide across the screen and a bubble above the finger show where the edge will land.
-            Box(
-                Modifier.offset { IntOffset(left.roundToInt(), edgeY.roundToInt() - 1.dp.roundToPx()) }
-                    .width(widthDp).height(2.dp).background(outline.copy(alpha = 0.9f)),
-            )
-            val bubbleOnLeft = fingerX > left + widthPx / 2f
-            Column(
-                Modifier
-                    .offset {
-                        val x = if (bubbleOnLeft) fingerX - 168.dp.toPx() else fingerX + 56.dp.toPx()
-                        IntOffset(x.roundToInt(), edgeY.roundToInt() - 96.dp.roundToPx())
-                    }
-                    .width(112.dp)
-                    .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(16.dp))
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    formatClock(edgeInstant, zone),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = robotoFlex(wdth = 70f)),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                )
-                Text(formatDuration(shown.duration), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.inverseOnSurface)
-            }
         }
     }
 }
