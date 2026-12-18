@@ -66,8 +66,8 @@ fun EditSessionScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            TonalButton({ picking = true }, Modifier.fillMaxWidth()) { Text("Fell asleep  $start") }
-            TonalButton({ picking = false }, Modifier.fillMaxWidth()) { Text("Woke up  $end") }
+            MorphButton({ picking = true }, Modifier.fillMaxWidth()) { Text("Fell asleep  $start") }
+            MorphButton({ picking = false }, Modifier.fillMaxWidth()) { Text("Woke up  $end") }
             Button({ edited?.let(onSave) }, Modifier.fillMaxWidth(), enabled = edited != null) { Text("Save") }
             OutlinedButton(onDelete, Modifier.fillMaxWidth()) { Text("Delete this night") }
         }

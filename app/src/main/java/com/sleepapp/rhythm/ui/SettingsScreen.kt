@@ -1,5 +1,6 @@
 package com.sleepapp.rhythm.ui
 
+import com.sleepapp.rhythm.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -75,16 +76,16 @@ fun SettingsScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().background(pageColor).padding(padding).verticalScroll(rememberScrollState())) {
             SettingsSection("Sleep") {
-                SettingsItem("🌙", "Usual bedtime", bedtime.toString(), onClick = { pickingBedtime = true })
+                SettingsItem(R.drawable.ic_bedtime, "Usual bedtime", bedtime.toString(), onClick = { pickingBedtime = true })
                 SettingsDivider()
-                SettingsItem("⏰", "Sleep I need", formatDuration(need), onClick = { pickingNeed = true })
+                SettingsItem(R.drawable.ic_alarm, "Sleep I need", formatDuration(need), onClick = { pickingNeed = true })
             }
             SettingsSection("Appearance") {
-                SettingsItem("◐", "Theme", themeMode.label(), onClick = { pickingTheme = true })
+                SettingsItem(R.drawable.ic_contrast, "Theme", themeMode.label(), onClick = { pickingTheme = true })
             }
             SettingsSection("Connections") {
                 SettingsItem(
-                    "❤️", "Health Connect",
+                    R.drawable.ic_favorite, "Health Connect",
                     when (healthConnected) {
                         true -> "Connected. Tap to manage"
                         false -> "Not connected. Tap to connect"
@@ -93,13 +94,13 @@ fun SettingsScreen(
                     onClick = onHealthConnect,
                 )
                 SettingsDivider()
-                SettingsItem("🔋", "Battery", "Keep tracking reliable overnight", onClick = onBattery)
+                SettingsItem(R.drawable.ic_battery, "Battery", "Keep tracking reliable overnight", onClick = onBattery)
             }
             SettingsSection("Data") {
-                SettingsItem("📤", "Export signal log", "Share the last 14 nights of raw signals to help tune detection", onClick = onExport)
+                SettingsItem(R.drawable.ic_share, "Export signal log", "Share the last 14 nights of raw signals to help tune detection", onClick = onExport)
             }
             SettingsSection("About") {
-                SettingsItem("ℹ️", "Rhythm", "Version $versionName. Free and open source (Apache 2.0)", onClick = onSourceCode)
+                SettingsItem(R.drawable.ic_info, "Rhythm", "Version $versionName. Free and open source (Apache 2.0)", onClick = onSourceCode)
             }
             Spacer(Modifier.height(24.dp))
         }

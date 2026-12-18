@@ -1,5 +1,11 @@
 package com.sleepapp.rhythm.ui
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import com.sleepapp.rhythm.R
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -85,22 +91,22 @@ fun OnboardingScreen(onDone: (LocalTime, Duration) -> Unit) {
         ) {
             when (step) {
                 OnboardingStep.BEDTIME -> {
-                    StepTitle("🌙", "What time do you usually go to bed?", "We only watch your phone around this time.")
+                    StepTitle(R.drawable.ic_bedtime, "What time do you usually go to bed?", "We only watch your phone around this time.")
                     TimePicker(time)
                 }
                 OnboardingStep.NEED -> {
-                    StepTitle("⏰", "How much sleep do you need?", "Most adults feel best with 7 to 9 hours.")
+                    StepTitle(R.drawable.ic_alarm, "How much sleep do you need?", "Most adults feel best with 7 to 9 hours.")
                     NeedStepper(Duration.ofMinutes(needMinutes.toLong()), { needMinutes = it.toMinutes().toInt() })
                 }
                 OnboardingStep.HEALTH -> {
                     StepTitle(
-                        "❤️", "Save your sleep to Health Connect",
+                        R.drawable.ic_favorite, "Save your sleep to Health Connect",
                         "Your nights show up in Google Health next to your exercise. We only write sleep.",
                     )
                     if (healthGranted) {
-                        Text("Connected ✓", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        DoneMark("Connected")
                     } else {
-                        TonalButton(onClick = {
+                        MorphButton(onClick = {
                             if (healthConnectAvailable(context)) healthLauncher.launch(HealthConnectSleepSink.PERMISSIONS)
                             else openHealthConnectInstall(context)
                         }) { Text("Connect Health Connect") }
@@ -113,21 +119,21 @@ fun OnboardingScreen(onDone: (LocalTime, Duration) -> Unit) {
                     }
                 }
                 OnboardingStep.SUMMARY -> {
-                    StepTitle("🔔", "Morning summary", "A quiet notification when you wake up, so you can fix the times in one tap.")
+                    StepTitle(R.drawable.ic_notifications, "Morning summary", "A quiet notification when you wake up, so you can fix the times in one tap.")
                     if (notificationsGranted) {
-                        Text("Turned on ✓", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        DoneMark("Turned on")
                     } else {
-                        TonalButton(onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                        MorphButton(onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
                             Text("Allow notifications")
                         }
                     }
                 }
                 OnboardingStep.FINISH -> {
                     StepTitle(
-                        "🔋", "Keep tracking reliable",
+                        R.drawable.ic_battery, "Keep tracking reliable",
                         "Some phones stop background apps at night. Set Rhythm to \"Unrestricted\" in battery settings so it keeps watching.",
                     )
-                    TonalButton(onClick = {
+                    MorphButton(onClick = {
                         context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                     }) { Text("Open battery settings") }
                 }
@@ -138,7 +144,8 @@ fun OnboardingScreen(onDone: (LocalTime, Duration) -> Unit) {
                 step.previous()?.let { TextButton({ stepIndex = it.ordinal }) { Text("Back") } }
             }
             val next = step.next()
-            Button(
+            MorphButton(
+                primary = true,
                 onClick = {
                     if (next != null) stepIndex = next.ordinal
                     else onDone(LocalTime.of(time.hour, time.minute), Duration.ofMinutes(needMinutes.toLong()))
@@ -149,8 +156,8 @@ fun OnboardingScreen(onDone: (LocalTime, Duration) -> Unit) {
 }
 
 @Composable
-private fun StepTitle(emoji: String, title: String, subtitle: String) {
-    Text(emoji, style = MaterialTheme.typography.displayLarge)
+private fun StepTitle(@DrawableRes icon: Int, title: String, subtitle: String) {
+    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
     Text(
         title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
         modifier = Modifier.padding(top = 16.dp),
@@ -160,4 +167,12 @@ private fun StepTitle(emoji: String, title: String, subtitle: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
     )
+}
+
+@Composable
+private fun DoneMark(label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    }
 }

@@ -91,8 +91,8 @@ fun HomeScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TonalButton(onSleepNow, Modifier.weight(1f).fillMaxHeight()) { Text("I'm going to sleep now", textAlign = TextAlign.Center) }
-                TonalButton(onImUp, Modifier.weight(1f).fillMaxHeight()) { Text("I'm up", textAlign = TextAlign.Center) }
+                MorphButton(onSleepNow, Modifier.weight(1f).fillMaxHeight()) { Text("I'm going to sleep now", textAlign = TextAlign.Center) }
+                MorphButton(onImUp, Modifier.weight(1f).fillMaxHeight()) { Text("I'm up", textAlign = TextAlign.Center) }
             }
         }
     }
