@@ -1,36 +1,30 @@
 package com.sleepapp.rhythm.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.domain.energyAt
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -42,80 +36,55 @@ import java.time.ZoneId
 fun HomeScreen(
     state: HomeState,
     zone: ZoneId,
-    onEdit: () -> Unit,
+    onNightChanged: (SleepSession) -> Unit,
+    onEndSleep: (Instant) -> Unit,
+    onEditNight: () -> Unit,
     onSettings: () -> Unit,
-    onSleepNow: () -> Unit,
-    onImUp: () -> Unit,
 ) {
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = Instant.now() } }
     val level = energyAt(state.wake, now, state.debt)
-    val minutes = Duration.between(state.wake, now).toMinutes().toFloat()
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
                 title = { Text("Rhythm") },
                 actions = { IconButton(onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") } },
             )
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val last = state.lastNight
-                StatCard("Last night", last?.let { formatDuration(it.duration) } ?: "–", Modifier.weight(1f)) {
-                    if (last != null) {
-                        Text("${formatClock(last.start, zone)} to ${formatClock(last.end, zone)}", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onEdit) { Text("Edit") }
-                    } else {
-                        Text("No night yet", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                StatCard("Sleep debt", formatDuration(state.debt), Modifier.weight(1f)) {
-                    Text("last 14 nights", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Today's energy", style = MaterialTheme.typography.titleMedium)
-                    Text("$level", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
-                    EnergyChart(state.curve, minutes, Modifier.fillMaxWidth().height(160.dp).padding(vertical = 8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Marker("Peak", formatClock(state.markers.peak, zone))
-                        Marker("Dip", formatClock(state.markers.dip, zone))
-                        Marker("Second wind", formatClock(state.markers.secondWind, zone))
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MorphButton(onSleepNow, Modifier.weight(1f).fillMaxHeight()) { Text("I'm going to sleep now", textAlign = TextAlign.Center) }
-                MorphButton(onImUp, Modifier.weight(1f).fillMaxHeight()) { Text("I'm up", textAlign = TextAlign.Center) }
-            }
+        Column(Modifier.padding(padding)) {
+            Header(state, zone, now, level)
+            TimelineHome(state, zone, now, onNightChanged, onEndSleep, onEditNight, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun StatCard(title: String, value: String, modifier: Modifier, extra: @Composable () -> Unit) {
-    ElevatedCard(modifier) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                value, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-            extra()
+private fun Header(state: HomeState, zone: ZoneId, now: Instant, energy: Int) {
+    val (big, small) = when (val night = state.night) {
+        is NightBlock.Recorded -> formatDuration(night.session.duration) to
+            "Last night, ${formatClock(night.session.start, zone)} to ${formatClock(night.session.end, zone)}"
+        is NightBlock.Sleeping -> formatDuration(Duration.between(night.since, now)) to "Sleeping since ${formatClock(night.since, zone)}"
+        is NightBlock.Missing -> "–" to "No night recorded"
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Text(
+            big, style = MaterialTheme.typography.displayLarge.copy(fontFamily = robotoFlex()),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(small, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatChip("Sleep debt ${formatDuration(state.debt)}")
+            StatChip("Energy $energy")
         }
     }
 }
 
 @Composable
-private fun Marker(label: String, time: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("~$time", style = MaterialTheme.typography.titleSmall)
-    }
+private fun StatChip(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }

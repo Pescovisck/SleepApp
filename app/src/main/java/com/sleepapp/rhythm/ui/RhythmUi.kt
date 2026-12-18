@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sleepapp.rhythm.AppGraph
+import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.data.ThemeMode
 import com.sleepapp.rhythm.health.syncPending
 import com.sleepapp.rhythm.monitor.NightMonitorService
@@ -27,7 +28,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
-private enum class Page { HOME, EDIT, SETTINGS }
+private enum class Page { HOME, SETTINGS }
 
 @Composable
 fun RhythmUi(graph: AppGraph) {
@@ -68,36 +69,39 @@ fun RhythmUi(graph: AppGraph) {
     LaunchedEffect(page) { if (page == Page.SETTINGS) healthConnected = graph.sink.hasPermission() }
     val versionName = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
 
+    var editing by remember { mutableStateOf(false) }
+    fun nightIn(state: HomeState): SleepSession? = when (val n = state.night) {
+        is NightBlock.Recorded -> n.session
+        is NightBlock.Missing -> n.placeholder
+        is NightBlock.Sleeping -> null
+    }
+
     when (page) {
         Page.HOME -> home?.let { state ->
             HomeScreen(
                 state, zone,
-                onEdit = { page = Page.EDIT },
+                onNightChanged = { night -> scope.launch { saveNight(graph.sessions, graph.sink, night) } },
+                onEndSleep = { at -> NightMonitorService.command(context, NightMonitorService.ACTION_FORCE_END, at) },
+                onEditNight = { editing = true },
                 onSettings = { page = Page.SETTINGS },
-                onSleepNow = { NightMonitorService.command(context, NightMonitorService.ACTION_FORCE_START) },
-                onImUp = { NightMonitorService.command(context, NightMonitorService.ACTION_FORCE_END) },
             )
-        }
-        Page.EDIT -> {
-            val last = home?.lastNight
-            if (last == null) page = Page.HOME else EditSessionScreen(
-                last, zone,
-                onSave = { edited ->
-                    scope.launch {
-                        graph.sessions.save(edited)
-                        syncPending(graph.sessions, graph.sink)
-                        page = Page.HOME
-                    }
-                },
-                onDelete = {
-                    scope.launch {
-                        graph.sessions.delete(last.id)
-                        runCatching { graph.sink.delete(last.id) }
-                        page = Page.HOME
-                    }
-                },
-                onBack = { page = Page.HOME },
-            )
+            val night = nightIn(state)
+            if (editing && night != null) {
+                NightDialog(
+                    night, zone,
+                    onSave = { edited -> editing = false; scope.launch { saveNight(graph.sessions, graph.sink, edited) } },
+                    onDelete = (state.night as? NightBlock.Recorded)?.let { recorded ->
+                        {
+                            editing = false
+                            scope.launch {
+                                graph.sessions.delete(recorded.session.id)
+                                runCatching { graph.sink.delete(recorded.session.id) }
+                            }
+                        }
+                    },
+                    onDismiss = { editing = false },
+                )
+            }
         }
         Page.SETTINGS -> SettingsScreen(
             bedtime = usualBedtime,

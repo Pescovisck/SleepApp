@@ -80,7 +80,10 @@ class NightMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_FORCE_START -> scope.launch { mutex.withLock { activeRunner()?.forceStart(Instant.now()) } }
-            ACTION_FORCE_END -> scope.launch { mutex.withLock { activeRunner()?.forceEnd(Instant.now()) } }
+            ACTION_FORCE_END -> {
+                val at = intent.getLongExtra(EXTRA_AT, -1L).takeIf { it > 0 }?.let(Instant::ofEpochMilli) ?: Instant.now()
+                scope.launch { mutex.withLock { activeRunner()?.forceEnd(at) } }
+            }
             else -> requestTick()
         }
         return START_STICKY
@@ -156,6 +159,7 @@ class NightMonitorService : Service() {
         const val ACTION_TICK = "com.sleepapp.rhythm.TICK"
         const val ACTION_FORCE_START = "com.sleepapp.rhythm.FORCE_START"
         const val ACTION_FORCE_END = "com.sleepapp.rhythm.FORCE_END"
+        const val EXTRA_AT = "com.sleepapp.rhythm.AT"
         private const val CHANNEL_ID = "tracking"
         private const val NOTIFICATION_ID = 1
         private val TICK_EVERY: Duration = Duration.ofMinutes(5)
@@ -165,8 +169,11 @@ class NightMonitorService : Service() {
             ContextCompat.startForegroundService(context, Intent(context, NightMonitorService::class.java))
         }
 
-        fun command(context: Context, action: String) {
-            ContextCompat.startForegroundService(context, Intent(context, NightMonitorService::class.java).setAction(action))
+        /** [at] lets the caller end a sleep at an earlier moment than now. */
+        fun command(context: Context, action: String, at: Instant? = null) {
+            val intent = Intent(context, NightMonitorService::class.java).setAction(action)
+            if (at != null) intent.putExtra(EXTRA_AT, at.toEpochMilli())
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 }

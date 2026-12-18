@@ -105,4 +105,11 @@ class HomeViewModelTest {
         val vm = HomeViewModel(FakeRepo(), settings, { now }, utc, flowOf(Unit))
         assertEquals(NightBlock.Sleeping(since), vm.state.first().night)
     }
+
+    @Test
+    fun tonightIsTheNextUsualBedtime() {
+        assertEquals(Instant.parse("2026-12-17T23:00:00Z"), homeState(emptyList(), need, now, utc, bedtime).tonight)
+        val late = Instant.parse("2026-12-17T23:30:00Z")
+        assertEquals(Instant.parse("2026-12-18T23:00:00Z"), homeState(emptyList(), need, late, utc, bedtime).tonight)
+    }
 }

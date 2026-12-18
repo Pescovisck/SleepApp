@@ -72,3 +72,6 @@ fun robotoFlex(wdth: Float = 50f, slnt: Float = -10f, wght: Int = 500): FontFami
         ),
     ),
 )
+
+val EnergyAmber = androidx.compose.ui.graphics.Color(0xFFF3C969)
+val NowCoral = androidx.compose.ui.graphics.Color(0xFFFF8A7A)

@@ -41,6 +41,8 @@ data class HomeState(
     val markers: EnergyMarkers,
     val nowLevel: Int,
     val wake: Instant,
+    /** The next usual bedtime, shown as a faint marker further down the timeline. */
+    val tonight: Instant,
 )
 
 /** Today's wake time is the end of last night's sleep if it ended today, otherwise 07:00. */
@@ -66,9 +68,11 @@ fun homeState(
         is NightBlock.Sleeping -> night.since
         is NightBlock.Missing -> night.placeholder.start
     }
+    var bed = today.atTime(usualBedtime).atZone(zone).toInstant()
+    if (!bed.isAfter(now)) bed = today.plusDays(1).atTime(usualBedtime).atZone(zone).toInstant()
     return HomeState(
         last, night, timelineAxis(anchor, zone), debt,
-        energyDay(wake, debt), energyMarkers(wake, debt), energyAt(wake, now, debt), wake,
+        energyDay(wake, debt), energyMarkers(wake, debt), energyAt(wake, now, debt), wake, bed,
     )
 }
 
