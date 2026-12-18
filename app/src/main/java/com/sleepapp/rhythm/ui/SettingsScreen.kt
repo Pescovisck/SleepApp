@@ -1,6 +1,14 @@
 package com.sleepapp.rhythm.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import com.sleepapp.rhythm.data.ThemeMode
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +43,8 @@ import java.time.LocalTime
 fun SettingsScreen(
     bedtime: LocalTime,
     need: Duration,
+    themeMode: ThemeMode,
+    onThemeMode: (ThemeMode) -> Unit,
     healthConnected: Boolean?,
     versionName: String,
     onBedtime: (LocalTime) -> Unit,
@@ -47,6 +57,7 @@ fun SettingsScreen(
 ) {
     var pickingBedtime by remember { mutableStateOf(false) }
     var pickingNeed by remember { mutableStateOf(false) }
+    var pickingTheme by remember { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pageColor = MaterialTheme.colorScheme.surfaceContainer
 
@@ -67,6 +78,9 @@ fun SettingsScreen(
                 SettingsItem("🌙", "Usual bedtime", bedtime.toString(), onClick = { pickingBedtime = true })
                 SettingsDivider()
                 SettingsItem("⏰", "Sleep I need", formatDuration(need), onClick = { pickingNeed = true })
+            }
+            SettingsSection("Appearance") {
+                SettingsItem("◐", "Theme", themeMode.label(), onClick = { pickingTheme = true })
             }
             SettingsSection("Connections") {
                 SettingsItem(
@@ -90,6 +104,35 @@ fun SettingsScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (pickingTheme) ThemeDialog(themeMode, { onThemeMode(it); pickingTheme = false }, { pickingTheme = false })
     if (pickingBedtime) TimeDialog(bedtime, { onBedtime(it); pickingBedtime = false }, { pickingBedtime = false })
     if (pickingNeed) NeedDialog(need, { onNeed(it); pickingNeed = false }, { pickingNeed = false })
+}
+
+private fun ThemeMode.label() = when (this) {
+    ThemeMode.DARK -> "Dark"
+    ThemeMode.LIGHT -> "Light"
+    ThemeMode.SYSTEM -> "Follow system"
+}
+
+@Composable
+private fun ThemeDialog(current: ThemeMode, onPick: (ThemeMode) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Theme") },
+        text = {
+            Column {
+                ThemeMode.entries.forEach { mode ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(mode) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = mode == current, onClick = { onPick(mode) })
+                        Text(mode.label(), Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }

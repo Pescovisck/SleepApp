@@ -12,7 +12,11 @@ import kotlinx.coroutines.flow.map
 import java.time.Duration
 import java.time.LocalTime
 
+enum class ThemeMode { DARK, LIGHT, SYSTEM }
+
 interface SettingsRepository {
+    val themeMode: Flow<ThemeMode>
+    suspend fun setThemeMode(m: ThemeMode)
     /** Null until onboarding has asked the user for their usual bedtime. */
     val usualBedtime: Flow<LocalTime?>
     val sleepNeed: Flow<Duration>
@@ -25,6 +29,7 @@ interface SettingsRepository {
 class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : SettingsRepository {
     private val bedtimeKey = intPreferencesKey("bedtime_minute_of_day")
     private val needKey = intPreferencesKey("sleep_need_minutes")
+    private val themeKey = stringPreferencesKey("theme_mode")
     private val stateKey = stringPreferencesKey("detector_state")
 
     override val usualBedtime: Flow<LocalTime?> =
@@ -32,6 +37,13 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
 
     override val sleepNeed: Flow<Duration> =
         store.data.map { p -> Duration.ofMinutes((p[needKey] ?: DEFAULT_NEED_MINUTES).toLong()) }
+
+    override val themeMode: Flow<ThemeMode> =
+        store.data.map { p -> ThemeMode.entries.firstOrNull { it.name == p[themeKey] } ?: ThemeMode.DARK }
+
+    override suspend fun setThemeMode(m: ThemeMode) {
+        store.edit { it[themeKey] = m.name }
+    }
 
     override suspend fun setUsualBedtime(t: LocalTime) {
         store.edit { it[bedtimeKey] = t.hour * 60 + t.minute }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sleepapp.rhythm.AppGraph
+import com.sleepapp.rhythm.data.ThemeMode
 import com.sleepapp.rhythm.health.syncPending
 import com.sleepapp.rhythm.monitor.NightMonitorService
 import kotlinx.coroutines.flow.first
@@ -57,6 +58,7 @@ fun RhythmUi(graph: AppGraph) {
     val viewModel = remember { HomeViewModel(graph.sessions, graph.settings, Instant::now, zone) }
     val home by viewModel.state.collectAsState(initial = null)
     val need by graph.settings.sleepNeed.collectAsState(initial = Duration.ofHours(8))
+    val themeMode by graph.settings.themeMode.collectAsState(initial = ThemeMode.DARK)
     var page by remember { mutableStateOf(Page.HOME) }
     var healthConnected by remember { mutableStateOf<Boolean?>(null) }
     val healthLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -100,6 +102,8 @@ fun RhythmUi(graph: AppGraph) {
         Page.SETTINGS -> SettingsScreen(
             bedtime = usualBedtime,
             need = need,
+            themeMode = themeMode,
+            onThemeMode = { scope.launch { graph.settings.setThemeMode(it) } },
             healthConnected = healthConnected,
             versionName = versionName,
             onBedtime = { scope.launch { graph.settings.setUsualBedtime(it) } },

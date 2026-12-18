@@ -9,11 +9,16 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.sleepapp.rhythm.data.ThemeMode
 
-/** Material You: takes its colours from the wallpaper on Android 12+, a fixed palette before that. */
+/** Dark unless the user picks otherwise. Material You: takes its colours from the wallpaper on Android 12+, a fixed palette before that. */
 @Composable
-fun RhythmTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun RhythmTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
     val context = LocalContext.current
     val colors = when {
         Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

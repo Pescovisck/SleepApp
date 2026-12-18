@@ -107,6 +107,13 @@ class StorageTest {
     }
 
     @Test
+    fun themeModeDefaultsToDarkAndRoundTrips() = runBlocking {
+        assertEquals(ThemeMode.DARK, settings.themeMode.first())
+        settings.setThemeMode(ThemeMode.SYSTEM)
+        assertEquals(ThemeMode.SYSTEM, settings.themeMode.first())
+    }
+
+    @Test
     fun detectorStateRoundTripAndClear() = runBlocking {
         val st = DetectorState(asleep = true, sessionStart = base, lastSignalAt = base)
         settings.saveDetectorState(st)
