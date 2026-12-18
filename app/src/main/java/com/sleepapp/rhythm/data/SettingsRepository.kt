@@ -15,7 +15,7 @@ import java.time.LocalTime
 enum class ThemeMode { DARK, LIGHT, SYSTEM }
 
 /** Which drawing of the home screen to show. */
-enum class HomeStyle { TIMELINE, WHEEL }
+enum class HomeStyle { TIMELINE, WHEEL, THREAD }
 
 interface SettingsRepository {
     val themeMode: Flow<ThemeMode>

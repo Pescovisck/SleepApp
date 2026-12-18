@@ -82,14 +82,15 @@ fun RhythmUi(graph: AppGraph) {
     }
 
     when (page) {
-        Page.HOME -> if (homeStyle == HomeStyle.WHEEL) wheel?.let { wheelState ->
-            WheelHomeScreen(
-                wheelState, zone,
-                onNightChanged = { night -> scope.launch { saveNight(graph.sessions, graph.sink, night) } },
-                onEndSleep = { at -> NightMonitorService.command(context, NightMonitorService.ACTION_FORCE_END, at) },
-                onEditNight = { session, canDelete -> wheelEditing = session to canDelete },
-                onSettings = { page = Page.SETTINGS },
-            )
+        Page.HOME -> if (homeStyle != HomeStyle.TIMELINE) wheel?.let { wheelState ->
+            val saveChanged: (SleepSession) -> Unit = { night -> scope.launch { saveNight(graph.sessions, graph.sink, night) } }
+            val endSleep: (Instant) -> Unit = { at -> NightMonitorService.command(context, NightMonitorService.ACTION_FORCE_END, at) }
+            val editNight: (SleepSession, Boolean) -> Unit = { session, canDelete -> wheelEditing = session to canDelete }
+            if (homeStyle == HomeStyle.THREAD) {
+                ThreadHomeScreen(wheelState, zone, saveChanged, endSleep, editNight, { page = Page.SETTINGS })
+            } else {
+                WheelHomeScreen(wheelState, zone, saveChanged, endSleep, editNight, { page = Page.SETTINGS })
+            }
             wheelEditing?.let { (session, canDelete) ->
                 NightDialog(
                     session, zone,

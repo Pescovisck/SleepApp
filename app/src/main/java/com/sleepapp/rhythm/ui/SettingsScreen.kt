@@ -148,6 +148,7 @@ private fun ThemeDialog(current: ThemeMode, onPick: (ThemeMode) -> Unit, onDismi
 private fun HomeStyle.label() = when (this) {
     HomeStyle.TIMELINE -> "Timeline"
     HomeStyle.WHEEL -> "Wheel"
+    HomeStyle.THREAD -> "Thread"
 }
 
 @Composable

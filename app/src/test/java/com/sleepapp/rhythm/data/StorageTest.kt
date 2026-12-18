@@ -118,6 +118,8 @@ class StorageTest {
         assertEquals(HomeStyle.TIMELINE, settings.homeStyle.first())
         settings.setHomeStyle(HomeStyle.WHEEL)
         assertEquals(HomeStyle.WHEEL, settings.homeStyle.first())
+        settings.setHomeStyle(HomeStyle.THREAD)
+        assertEquals(HomeStyle.THREAD, settings.homeStyle.first())
     }
 
     @Test
