@@ -191,7 +191,7 @@ fun WheelHomeScreen(
 }
 
 @Composable
-private fun WheelHeader(day: WheelDay, session: SleepSession, state: WheelState, zone: ZoneId) {
+internal fun WheelHeader(day: WheelDay, session: SleepSession, state: WheelState, zone: ZoneId) {
     val today = state.now.atZone(zone).toLocalDate()
     val (big, small) = when (val n = day.night) {
         is DayNight.Recorded, is DayNight.Missing ->
