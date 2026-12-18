@@ -70,7 +70,7 @@ private fun Header(state: HomeState, zone: ZoneId, now: Instant, energy: Int) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
         Text(
-            big, style = MaterialTheme.typography.displayLarge.copy(fontFamily = robotoFlex()),
+            big, style = MaterialTheme.typography.displayMedium.copy(fontFamily = robotoFlex()),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(small, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

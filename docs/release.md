@@ -39,7 +39,7 @@ Output: `app/build/outputs/bundle/release/app-release.aab`. Raise `versionCode` 
 
 ## 5. Real-phone checklist (cannot be verified by the automated tests)
 - [ ] Onboarding: bedtime, Health Connect permission, notification permission and battery settings all work, and the work-managed phone does not block any of them.
-- [ ] "I'm going to sleep now" then "I'm up" saves a short session, and it appears in Google Health.
+- [ ] Home timeline: drag the top and bottom edges of last night (snaps to 15 min), and the new times appear in Google Health. On a fresh install the dashed "Drag to add last night" block can be dragged to create a night.
 - [ ] One real night, phone on the side table: a session starts about when you fall asleep and stops when you pick the phone up. Export the signal log from Settings and check it if the times are off. Tune `MOVING_STD` and `DARK_LUX` in `SignalSampler` and `DetectorConfig` in `SleepDetector`.
 - [ ] Battery drain overnight is small (check Settings > Battery).
 - [ ] Restart the phone mid-evening: tracking resumes (notification returns).
