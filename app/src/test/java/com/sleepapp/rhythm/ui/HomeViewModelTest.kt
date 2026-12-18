@@ -1,10 +1,12 @@
 package com.sleepapp.rhythm.ui
 
+import com.sleepapp.rhythm.domain.DetectorState
 import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.domain.SleepSession.Source.AUTO
 import com.sleepapp.rhythm.testing.FakeRepo
 import com.sleepapp.rhythm.testing.FakeSettings
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneOffset
 
 class HomeViewModelTest {
@@ -60,5 +63,46 @@ class HomeViewModelTest {
         val repo = FakeRepo().apply { save(night("a", "2026-12-17T06:32:00Z")) }
         val vm = HomeViewModel(repo, FakeSettings(), { now }, utc)
         assertEquals("a", vm.state.first().lastNight!!.id)
+    }
+
+    private val bedtime = LocalTime.of(23, 0)
+
+    @Test
+    fun recordedNightAnchorsTheAxisAnHourBeforeItsStart() {
+        val s = homeState(listOf(night("a", "2026-12-17T06:32:00Z")), need, now, utc, bedtime)
+        val recorded = s.night as NightBlock.Recorded
+        assertEquals("a", recorded.session.id)
+        assertEquals(Instant.parse("2026-12-16T22:00:00Z"), s.axis.start) // night starts 23:32
+    }
+
+    @Test
+    fun emptyHistoryShowsAPlaceholderAtTheUsualBedtime() {
+        val s = homeState(emptyList(), need, now, utc, bedtime)
+        val missing = s.night as NightBlock.Missing
+        assertEquals(Instant.parse("2026-12-16T23:00:00Z"), missing.placeholder.start)
+        assertEquals(Duration.ofHours(7), missing.placeholder.duration)
+        assertEquals(Instant.parse("2026-12-16T22:00:00Z"), s.axis.start)
+    }
+
+    @Test
+    fun nightOlderThanThirtySixHoursIsTreatedAsMissing() {
+        val s = homeState(listOf(night("old", "2026-12-15T06:00:00Z")), need, now, utc, bedtime)
+        assertTrue(s.night is NightBlock.Missing)
+    }
+
+    @Test
+    fun whileAsleepTheBlockIsSleepingAndAnchorsOnItsStart() {
+        val since = Instant.parse("2026-12-17T01:20:00Z")
+        val s = homeState(emptyList(), need, now, utc, bedtime, sleepingSince = since)
+        assertEquals(NightBlock.Sleeping(since), s.night)
+        assertEquals(Instant.parse("2026-12-17T00:00:00Z"), s.axis.start)
+    }
+
+    @Test
+    fun viewModelReadsTheDetectorStateAsSleeping() = runBlocking {
+        val since = Instant.parse("2026-12-17T01:20:00Z")
+        val settings = FakeSettings().apply { state = DetectorState(asleep = true, sessionStart = since) }
+        val vm = HomeViewModel(FakeRepo(), settings, { now }, utc, flowOf(Unit))
+        assertEquals(NightBlock.Sleeping(since), vm.state.first().night)
     }
 }

@@ -5,19 +5,37 @@ import com.sleepapp.rhythm.data.SettingsRepository
 import com.sleepapp.rhythm.domain.EnergyMarkers
 import com.sleepapp.rhythm.domain.EnergyPoint
 import com.sleepapp.rhythm.domain.SleepSession
+import com.sleepapp.rhythm.domain.TimelineAxis
+import com.sleepapp.rhythm.domain.needsPlaceholder
+import com.sleepapp.rhythm.domain.placeholderNight
+import com.sleepapp.rhythm.domain.timelineAxis
 import com.sleepapp.rhythm.domain.defaultWake
 import com.sleepapp.rhythm.domain.energyAt
 import com.sleepapp.rhythm.domain.energyDay
 import com.sleepapp.rhythm.domain.energyMarkers
 import com.sleepapp.rhythm.domain.sleepDebt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
+
+/** What the timeline's night block shows. */
+sealed interface NightBlock {
+    data class Recorded(val session: SleepSession) : NightBlock
+    data class Sleeping(val since: Instant) : NightBlock
+    /** Nothing detected: a dashed stand-in the user can drag into place. */
+    data class Missing(val placeholder: SleepSession) : NightBlock
+}
 
 data class HomeState(
     val lastNight: SleepSession?,
+    val night: NightBlock,
+    val axis: TimelineAxis,
     val debt: Duration,
     val curve: List<EnergyPoint>,
     val markers: EnergyMarkers,
@@ -26,22 +44,52 @@ data class HomeState(
 )
 
 /** Today's wake time is the end of last night's sleep if it ended today, otherwise 07:00. */
-fun homeState(sessions: List<SleepSession>, need: Duration, now: Instant, zone: ZoneId): HomeState {
+fun homeState(
+    sessions: List<SleepSession>,
+    need: Duration,
+    now: Instant,
+    zone: ZoneId,
+    usualBedtime: LocalTime = LocalTime.of(23, 0),
+    sleepingSince: Instant? = null,
+): HomeState {
     val today = now.atZone(zone).toLocalDate()
     val last = sessions.maxByOrNull { it.end }
     val debt = sleepDebt(sessions, need, today, zone)
     val wake = last?.end?.takeIf { it.atZone(zone).toLocalDate() == today } ?: defaultWake(today, zone)
-    return HomeState(last, debt, energyDay(wake, debt), energyMarkers(wake, debt), energyAt(wake, now, debt), wake)
+    val night = when {
+        sleepingSince != null -> NightBlock.Sleeping(sleepingSince)
+        needsPlaceholder(sessions, null, now) -> NightBlock.Missing(placeholderNight(now, usualBedtime, zone))
+        else -> NightBlock.Recorded(last!!)
+    }
+    val anchor = when (night) {
+        is NightBlock.Recorded -> night.session.start
+        is NightBlock.Sleeping -> night.since
+        is NightBlock.Missing -> night.placeholder.start
+    }
+    return HomeState(
+        last, night, timelineAxis(anchor, zone), debt,
+        energyDay(wake, debt), energyMarkers(wake, debt), energyAt(wake, now, debt), wake,
+    )
 }
+
+private fun everyThirtySeconds(): Flow<Unit> = flow { while (true) { emit(Unit); delay(30_000) } }
 
 class HomeViewModel(
     sessions: SessionRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val clock: () -> Instant,
     private val zone: ZoneId,
+    ticks: Flow<Unit> = everyThirtySeconds(),
 ) {
+    /** Re-read on every session change and tick so the now line and a running sleep stay current. */
     val state: Flow<HomeState> = combine(
         sessions.observeSince(clock().minus(Duration.ofDays(15))),
         settings.sleepNeed,
-    ) { list, need -> homeState(list, need, clock(), zone) }
+        settings.usualBedtime,
+        ticks,
+    ) { list, need, bedtime, _ -> Triple(list, need, bedtime) }
+        .map { (list, need, bedtime) ->
+            val asleep = settings.loadDetectorState()?.takeIf { it.asleep }?.sessionStart
+            homeState(list, need, clock(), zone, bedtime ?: LocalTime.of(23, 0), asleep)
+        }
 }
