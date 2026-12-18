@@ -104,7 +104,7 @@ internal fun nextDefaultWake(after: Instant, zone: ZoneId): Instant {
     return if (seven.isAfter(after)) seven else defaultWake(date.plusDays(1), zone)
 }
 
-private fun everyThirtySeconds(): Flow<Unit> = flow { while (true) { emit(Unit); delay(30_000) } }
+internal fun everyThirtySeconds(): Flow<Unit> = flow { while (true) { emit(Unit); delay(30_000) } }
 
 class HomeViewModel(
     sessions: SessionRepository,

@@ -22,7 +22,7 @@ sealed interface DayNight {
 
 data class WheelDay(val offset: Int, val date: LocalDate, val night: DayNight, val wake: Instant)
 
-data class WheelState(val days: List<WheelDay>, val debt: Duration, val now: Instant) {
+data class WheelState(val days: List<WheelDay>, val debt: Duration, val now: Instant, val usualBedtime: LocalTime) {
     fun day(offset: Int): WheelDay = days.first { it.offset == offset }
 }
 
@@ -57,5 +57,5 @@ fun wheelState(
         }
         WheelDay(offset, date, night, wake)
     }
-    return WheelState(days, sleepDebt(sessions, need, today, zone), now)
+    return WheelState(days, sleepDebt(sessions, need, today, zone), now, usualBedtime)
 }

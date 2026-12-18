@@ -61,4 +61,16 @@ class WheelMathTest {
         val far = tunnelOpacity(3.0, 1.0, false)
         assertTrue(far in 0.0..1.0 && far < near)
     }
+
+    private val zone = java.time.ZoneOffset.UTC
+    private val day = java.time.LocalDate.of(2026, 12, 18)
+
+    @Test fun `a bedtime in the evening is the evening before the day`() =
+        assertEquals(java.time.Instant.parse("2026-12-17T23:30:00Z"), wheelHourToInstant(day, 23.5, true, zone))
+
+    @Test fun `a bedtime after midnight is on the day itself`() =
+        assertEquals(java.time.Instant.parse("2026-12-18T01:00:00Z"), wheelHourToInstant(day, 1.0, true, zone))
+
+    @Test fun `a wake time is on the day itself`() =
+        assertEquals(java.time.Instant.parse("2026-12-18T06:15:00Z"), wheelHourToInstant(day, 6.25, false, zone))
 }

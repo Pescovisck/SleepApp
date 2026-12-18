@@ -1,5 +1,8 @@
 package com.sleepapp.rhythm.domain
 
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.max
@@ -42,3 +45,12 @@ fun tunnelRadius(depth: Double, open: Double, radius: Double): Double =
 /** Only the front ring shows at rest; other turns appear as the tunnel opens and fade with distance. */
 fun tunnelOpacity(depth: Double, open: Double, front: Boolean): Double =
     if (front) 1.0 else open * max(0.15, 1.0 - max(0.0, depth) * 0.27)
+
+/**
+ * The moment a handle on [date]'s wheel points at. A bedtime handle in the evening (after noon) is the evening
+ * before [date]; every other handle is on [date] itself.
+ */
+fun wheelHourToInstant(date: LocalDate, hour: Double, isBedtime: Boolean, zone: ZoneId): Instant {
+    val day = if (isBedtime && hour > 12.0) date.minusDays(1) else date
+    return day.atStartOfDay(zone).toInstant().plusSeconds((hour * 3600).toLong())
+}
