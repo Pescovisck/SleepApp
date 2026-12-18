@@ -1,6 +1,13 @@
 package com.sleepapp.rhythm.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import com.sleepapp.rhythm.domain.moveEnd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,7 +35,24 @@ private const val DAY_MS = 24 * 3_600_000.0
 
 /** The selected day from 00:00 to 24:00 as a plain horizontal curve, with the sleep band and the day's peak, dip and second wind. */
 @Composable
-fun DayCurve(state: WheelState, day: WheelDay, session: SleepSession, zone: ZoneId, modifier: Modifier = Modifier) {
+fun DayCurve(
+    state: WheelState,
+    day: WheelDay,
+    session: SleepSession,
+    base: SleepSession,
+    zone: ZoneId,
+    editable: Boolean,
+    onPreview: (SleepSession?) -> Unit,
+    onCommit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestBase by rememberUpdatedState(base)
+    val latestNow by rememberUpdatedState(state.now)
+    val latestPreview by rememberUpdatedState(onPreview)
+    val latestCommit by rememberUpdatedState(onCommit)
+    val latestWake by rememberUpdatedState(day.wake)
+    val latestEditable by rememberUpdatedState(editable)
+    val latestDay by rememberUpdatedState(day)
     val measurer = rememberTextMeasurer()
     val scheme = MaterialTheme.colorScheme
     val sleepColor = SleepIndigo
@@ -39,7 +63,26 @@ fun DayCurve(state: WheelState, day: WheelDay, session: SleepSession, zone: Zone
     val badgeOn = androidx.compose.ui.graphics.Color.White
     val background = scheme.background
 
-    Canvas(modifier) {
+    Canvas(
+        modifier.pointerInput(zone) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val left = 4.dp.toPx()
+                val width = size.width - 2 * left
+                val d = latestDay
+                val dayStart = d.date.atStartOfDay(zone).toInstant()
+                val wakeX = left + ((Duration.between(dayStart, latestWake).toMillis() / DAY_MS).coerceIn(0.0, 1.0) * width).toFloat()
+                if (!latestEditable || kotlin.math.abs(down.position.x - wakeX) > 32.dp.toPx()) return@awaitEachGesture
+                drag(down.id) { change ->
+                    change.consume()
+                    val hour = ((change.position.x - left) / width * 24f).coerceIn(0f, 24f).toDouble()
+                    val proposed = dayStart.plusMillis((hour * 3_600_000).toLong())
+                    latestPreview(moveEnd(latestBase, proposed, latestNow))
+                }
+                latestCommit()
+            }
+        },
+    ) {
         val padTop = 30.dp.toPx()
         val padBottom = 22.dp.toPx()
         val left = 4.dp.toPx()
@@ -114,5 +157,12 @@ fun DayCurve(state: WheelState, day: WheelDay, session: SleepSession, zone: Zone
         drawRoundRect(badgeFill, Offset(bx, top - 8.dp.toPx() - bh / 2f), Size(bw, bh), CornerRadius(bh / 2f))
         drawRoundRect(sleepColor, Offset(bx, top - 8.dp.toPx() - bh / 2f), Size(bw, bh), CornerRadius(bh / 2f), style = Stroke(1.2f.dp.toPx()))
         drawText(badge, topLeft = Offset(bx + 10.dp.toPx(), top - 8.dp.toPx() - badge.size.height / 2f))
+        if (editable) {
+            val gy = bottom + 6.dp.toPx()
+            drawCircle(badgeFill, 10.dp.toPx(), Offset(wakeX, gy))
+            drawCircle(sleepColor, 10.dp.toPx(), Offset(wakeX, gy), style = Stroke(1.5f.dp.toPx()))
+            drawLine(androidx.compose.ui.graphics.Color.White, Offset(wakeX - 4.dp.toPx(), gy - 2.dp.toPx()), Offset(wakeX + 4.dp.toPx(), gy - 2.dp.toPx()), strokeWidth = 1.6f.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(androidx.compose.ui.graphics.Color.White, Offset(wakeX - 4.dp.toPx(), gy + 2.dp.toPx()), Offset(wakeX + 4.dp.toPx(), gy + 2.dp.toPx()), strokeWidth = 1.6f.dp.toPx(), cap = StrokeCap.Round)
+        }
     }
 }

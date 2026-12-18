@@ -41,6 +41,7 @@ Output: `app/build/outputs/bundle/release/app-release.aab`. Raise `versionCode` 
 - [ ] Onboarding: bedtime, Health Connect permission, notification permission and battery settings all work, and the work-managed phone does not block any of them.
 - [ ] Home timeline: drag the top and bottom edges of last night (snaps to 15 min), and the new times appear in Google Health. On a fresh install the dashed "Drag to add last night" block can be dragged to create a night.
 - [ ] One real night, phone on the side table: a session starts about when you fall asleep and stops when you pick the phone up. Export the signal log from Settings and check it if the times are off. Tune `MOVING_STD` and `DARK_LUX` in `SignalSampler` and `DetectorConfig` in `SleepDetector`.
+- [ ] Wheel style (Settings > Home style): turn the circle round once, release, and it settles on the next day; drag both sleep handles on the circle and the wake handle under the curve; switch back to Timeline and the same night is shown.
 - [ ] Battery drain overnight is small (check Settings > Battery).
 - [ ] Restart the phone mid-evening: tracking resumes (notification returns).
 - [ ] Turn Health Connect permission off, sleep a night, turn it back on: the night appears in Health Connect once.

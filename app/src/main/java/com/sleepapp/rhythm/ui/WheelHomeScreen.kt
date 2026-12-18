@@ -46,7 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import com.sleepapp.rhythm.domain.SleepSession
+import com.sleepapp.rhythm.domain.moveEnd
+import com.sleepapp.rhythm.domain.moveStart
 import com.sleepapp.rhythm.domain.energyAt
 import java.time.Duration
 import java.time.Instant
@@ -106,6 +112,8 @@ fun WheelHomeScreen(
     val sleeping = day.night is DayNight.Sleeping
     val shownDay = if (sleeping) day else day.copy(wake = shown.end)
 
+    fun sendEnd(s: SleepSession) { if (day.night is DayNight.Sleeping) onEndSleep(s.end) else onNightChanged(s) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -129,7 +137,25 @@ fun WheelHomeScreen(
                 onTravelStart = { beginTravel() },
                 onTravel = { delta -> cam = clampCamera(cam + delta).toFloat() },
                 onTravelEnd = { velocity -> glideTo(settleTarget(cam.toDouble(), velocity)) },
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).heightIn(max = 340.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).heightIn(max = 340.dp).padding(horizontal = 8.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "${dayLabel(day.date, state.now.atZone(zone).toLocalDate())}. " +
+                            "Sleep ${formatClock(shown.start, zone)} to ${formatClock(shown.end, zone)}, ${formatDuration(shown.duration)}."
+                        customActions = buildList {
+                            if (editable && !sleeping) {
+                                val q = Duration.ofMinutes(15)
+                                add(CustomAccessibilityAction("Bedtime 15 minutes earlier") { onNightChanged(moveStart(shown, shown.start.minus(q))); true })
+                                add(CustomAccessibilityAction("Bedtime 15 minutes later") { onNightChanged(moveStart(shown, shown.start.plus(q))); true })
+                            }
+                            if (editable) {
+                                val q = Duration.ofMinutes(15)
+                                add(CustomAccessibilityAction("Wake up 15 minutes earlier") { sendEnd(moveEnd(shown, shown.end.minus(q), state.now)); true })
+                                if (!sleeping) add(CustomAccessibilityAction("Wake up 15 minutes later") { onNightChanged(moveEnd(shown, shown.end.plus(q), state.now)); true })
+                            }
+                            if (selected > -WHEEL_DAYS_BACK) add(CustomAccessibilityAction("Previous day") { beginTravel(); glideTo(selected - 1); true })
+                            if (selected < WHEEL_DAYS_AHEAD) add(CustomAccessibilityAction("Next day") { beginTravel(); glideTo(selected + 1); true })
+                        }
+                    },
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -151,7 +177,13 @@ fun WheelHomeScreen(
                 }
             }
             DayCurve(
-                state = state, day = shownDay, session = shown, zone = zone,
+                state = state, day = shownDay, session = shown, base = base, zone = zone,
+                editable = editable && open < 0.05f,
+                onPreview = { preview = it },
+                onCommit = {
+                    val s = preview
+                    if (s != null) { if (sleeping) onEndSleep(s.end) else onNightChanged(s) }
+                },
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).graphicsLayer { alpha = 1f - 0.65f * open },
             )
         }

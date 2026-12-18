@@ -4,6 +4,13 @@ Free, open-source, ad-free Android sleep tracker. Leave the phone on the side ta
 
 Design: `docs/superpowers/specs/2026-12-17-sleep-app-design.md`. Licence: Apache 2.0.
 
+## Home styles
+
+Settings > Appearance > Home style:
+
+- **Timeline:** a vertical day like a calendar, with last night as a block you drag by its edges.
+- **Wheel:** a 24 hour circle for one day with the energy rhythm along the ring and the unrolled day underneath. Turn the circle to fly through the days; it opens into a tunnel spiral while you hold it and settles back into a circle on release. Drag the two handles on the circle, or the wake handle under the curve, to fix a night.
+
 ## Third-party assets
 
 - Roboto Flex font, SIL Open Font License 1.1 (`docs/licenses/RobotoFlex-OFL.txt`).
