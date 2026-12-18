@@ -33,7 +33,7 @@ class HomeViewModelTest {
         assertNull(s.lastNight)
         assertEquals(Duration.ZERO, s.debt)
         assertEquals(Instant.parse("2026-12-17T06:00:00Z").plus(Duration.ofMinutes(210)), s.markers.peak)
-        assertEquals(65, s.curve.size)
+        assertTrue(s.wake.plus(Duration.ofMinutes(s.curve.last().minutesSinceWake.toLong())) >= s.axis.end)
     }
 
     @Test

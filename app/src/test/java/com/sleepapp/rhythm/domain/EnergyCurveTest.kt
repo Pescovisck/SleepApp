@@ -59,4 +59,27 @@ class EnergyCurveTest {
             energyDay(wake, debt).forEach { assertTrue(it.level in 0..100) }
         }
     }
+
+    @Test
+    fun theRhythmRepeatsEveryDayWithoutAnEnd() {
+        assertEquals(90, energyAt(wake, at(24 * 60 + 210), Duration.ZERO))
+        assertEquals(55, energyAt(wake, at(3 * 24 * 60 + 480), Duration.ZERO))
+    }
+
+    @Test
+    fun beforeWakeTheCurveContinuesFromTheEveningBefore() {
+        assertTrue(energyAt(wake, at(-60), Duration.ZERO) in 20..35)
+        assertTrue(energyAt(wake, at(-24 * 60 + 210), Duration.ZERO) == 90)
+    }
+
+    @Test
+    fun curveCoversAnyRequestedRange() {
+        val from = wake.minus(Duration.ofHours(5))
+        val to = wake.plus(Duration.ofHours(40))
+        val c = energyCurve(wake, Duration.ZERO, from, to)
+        assertTrue(wake.plus(Duration.ofMinutes(c.first().minutesSinceWake.toLong())) <= from)
+        assertTrue(wake.plus(Duration.ofMinutes(c.last().minutesSinceWake.toLong())) >= to)
+        assertEquals(10, c[1].minutesSinceWake - c[0].minutesSinceWake)
+        c.forEach { assertTrue(it.level in 0..100) }
+    }
 }

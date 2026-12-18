@@ -11,7 +11,7 @@ import com.sleepapp.rhythm.domain.placeholderNight
 import com.sleepapp.rhythm.domain.timelineAxis
 import com.sleepapp.rhythm.domain.defaultWake
 import com.sleepapp.rhythm.domain.energyAt
-import com.sleepapp.rhythm.domain.energyDay
+import com.sleepapp.rhythm.domain.energyCurve
 import com.sleepapp.rhythm.domain.energyMarkers
 import com.sleepapp.rhythm.domain.sleepDebt
 import kotlinx.coroutines.delay
@@ -73,11 +73,12 @@ fun homeState(
         is NightBlock.Missing -> night.placeholder.start.plus(night.placeholder.duration.dividedBy(2))
         is NightBlock.Sleeping -> night.since.plus(Duration.ofHours(4))
     }
+    val axis = timelineAxis(middle, zone)
     var bed = today.atTime(usualBedtime).atZone(zone).toInstant()
     if (!bed.isAfter(now)) bed = today.plusDays(1).atTime(usualBedtime).atZone(zone).toInstant()
     return HomeState(
-        last, night, timelineAxis(middle, zone), debt,
-        energyDay(wake, debt), energyMarkers(wake, debt), energyAt(wake, now, debt), wake, bed,
+        last, night, axis, debt,
+        energyCurve(wake, debt, axis.start, axis.end), energyMarkers(wake, debt), energyAt(wake, now, debt), wake, bed,
     )
 }
 
