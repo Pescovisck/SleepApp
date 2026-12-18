@@ -134,4 +134,18 @@ class HomeViewModelTest {
         val dragged = SleepSession("x", since, Instant.parse("2026-12-17T09:00:00Z"), AUTO)
         assertEquals(state, state.withPreview(dragged, now))
     }
+
+    @Test
+    fun theAxisDoesNotMoveWhenTheNightIsEditedWithinIt() {
+        val first = homeState(listOf(night("a", "2026-12-17T06:32:00Z")), need, now, utc, bedtime)
+        val edited = homeState(listOf(night("a", "2026-12-17T09:00:00Z", hours = 6)), need, now, utc, bedtime, previousAxis = first.axis)
+        assertEquals(first.axis, edited.axis)
+    }
+
+    @Test
+    fun theAxisFollowsANightMovedOutsideIt() {
+        val first = homeState(listOf(night("a", "2026-12-17T06:32:00Z")), need, now, utc, bedtime)
+        val moved = homeState(listOf(night("a", "2026-12-16T12:00:00Z", hours = 8)), need, now, utc, bedtime, previousAxis = first.axis)
+        assertTrue(moved.axis.start < Instant.parse("2026-12-16T05:00:00Z"))
+    }
 }

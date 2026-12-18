@@ -27,6 +27,29 @@ fun timelineAxis(nightMiddle: Instant, zone: ZoneId): TimelineAxis {
     return TimelineAxis(start, start.plus(AXIS_LENGTH))
 }
 
+/** Grows [axis] just enough that the night has an hour of room above it and an hour below it. */
+fun fitAxis(axis: TimelineAxis, nightStart: Instant, nightEnd: Instant, zone: ZoneId): TimelineAxis {
+    val start = if (nightStart.isBefore(axis.start.plus(Duration.ofHours(1)))) {
+        nightStart.atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS).toInstant().minus(Duration.ofHours(1))
+    } else axis.start
+    val end = if (nightEnd.isAfter(axis.end.minus(Duration.ofHours(1)))) nightEnd.plus(Duration.ofHours(6)) else axis.end
+    return TimelineAxis(minOf(start, axis.start), maxOf(end, axis.end))
+}
+
+/**
+ * The axis to show. The previous one is kept while the night and "now" still fit in it, so editing a night
+ * never makes the whole timeline jump to another day; otherwise a fresh one is built around the night.
+ */
+fun chooseAxis(previous: TimelineAxis?, nightStart: Instant, nightEnd: Instant, now: Instant, zone: ZoneId): TimelineAxis {
+    if (previous != null &&
+        !nightStart.isBefore(previous.start.plus(Duration.ofHours(1))) &&
+        !nightEnd.isAfter(previous.end.minus(Duration.ofHours(1))) &&
+        !now.isBefore(previous.start) && !now.isAfter(previous.end.minus(Duration.ofHours(2)))
+    ) return previous
+    val middle = nightStart.plus(Duration.between(nightStart, nightEnd).dividedBy(2))
+    return fitAxis(timelineAxis(middle, zone), nightStart, nightEnd, zone)
+}
+
 /** Rounds to the nearest quarter hour; exact midpoints round up. */
 fun snapToQuarter(t: Instant): Instant {
     val ms = t.toEpochMilli()
@@ -67,6 +90,7 @@ fun moveStart(night: SleepSession, proposed: Instant): SleepSession {
 fun moveEnd(night: SleepSession, proposed: Instant, now: Instant): SleepSession {
     val earliest = night.start.plus(MIN_NIGHT)
     val latest = minOf(night.start.plus(MAX_NIGHT), now)
-    val end = snapToQuarter(proposed).coerceIn(earliest, maxOf(earliest, latest))
+    if (latest.isBefore(earliest)) return night // no room: the end can never be later than now
+    val end = snapToQuarter(proposed).coerceIn(earliest, latest)
     return night.edited(night.start, end)
 }

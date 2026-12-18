@@ -98,4 +98,45 @@ class TimelineTest {
         val late = night(at(2026, 12, 16, 12, 0), at(2026, 12, 16, 20, 0))
         assertEquals(at(2026, 12, 17, 4, 0), moveEnd(late, at(2026, 12, 17, 9, 45), now).end)
     }
+
+    private val axis = timelineAxis(at(2026, 12, 17, 3, 0), zone) // 16 Dec 18:00 to 18 Dec 06:00
+
+    @Test fun `fitAxis leaves an axis alone when the night is well inside it`() =
+        assertEquals(axis, fitAxis(axis, at(2026, 12, 16, 23, 0), at(2026, 12, 17, 7, 0), zone))
+
+    @Test fun `fitAxis grows upward for a night that starts too early`() {
+        val fitted = fitAxis(axis, at(2026, 12, 16, 16, 20), at(2026, 12, 17, 7, 0), zone)
+        assertEquals(at(2026, 12, 16, 15, 0), fitted.start)
+        assertEquals(axis.end, fitted.end)
+    }
+
+    @Test fun `fitAxis grows downward for a night that ends too late`() {
+        val fitted = fitAxis(axis, at(2026, 12, 17, 20, 0), at(2026, 12, 18, 10, 0), zone)
+        assertEquals(axis.start, fitted.start)
+        assertEquals(at(2026, 12, 18, 16, 0), fitted.end)
+    }
+
+    @Test fun `chooseAxis keeps the previous axis when the night only moved a little`() {
+        val moved = chooseAxis(axis, at(2026, 12, 17, 5, 0), at(2026, 12, 17, 13, 0), at(2026, 12, 17, 14, 0), zone)
+        assertEquals(axis, moved)
+    }
+
+    @Test fun `chooseAxis builds a new one when the night leaves the previous axis`() {
+        val chosen = chooseAxis(axis, at(2026, 12, 15, 22, 0), at(2026, 12, 16, 6, 0), at(2026, 12, 16, 10, 0), zone)
+        assertEquals(at(2026, 12, 15, 18, 0), chosen.start)
+    }
+
+    @Test fun `chooseAxis builds a new one when now runs past the end of the previous axis`() {
+        val chosen = chooseAxis(axis, at(2026, 12, 17, 23, 0), at(2026, 12, 18, 7, 0), at(2026, 12, 18, 5, 0), zone)
+        assertTrue(chosen != axis)
+        assertTrue(!chosen.end.isBefore(at(2026, 12, 18, 5, 0)))
+    }
+
+    @Test fun `chooseAxis without a previous axis is the default one`() =
+        assertEquals(axis, chooseAxis(null, at(2026, 12, 16, 23, 0), at(2026, 12, 17, 7, 0), at(2026, 12, 17, 9, 0), zone))
+
+    @Test fun `moveEnd never pushes the end into the future even when the night starts too close to now`() {
+        val late = night(now.minus(Duration.ofMinutes(30)), now.minus(Duration.ofMinutes(5)))
+        assertEquals(late.end, moveEnd(late, now.plus(Duration.ofHours(3)), now).end)
+    }
 }

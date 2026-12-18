@@ -8,7 +8,7 @@ import com.sleepapp.rhythm.domain.SleepSession
 import com.sleepapp.rhythm.domain.TimelineAxis
 import com.sleepapp.rhythm.domain.needsPlaceholder
 import com.sleepapp.rhythm.domain.placeholderNight
-import com.sleepapp.rhythm.domain.timelineAxis
+import com.sleepapp.rhythm.domain.chooseAxis
 import com.sleepapp.rhythm.domain.defaultWake
 import com.sleepapp.rhythm.domain.energyAt
 import com.sleepapp.rhythm.domain.energyCurve
@@ -53,6 +53,7 @@ fun homeState(
     zone: ZoneId,
     usualBedtime: LocalTime = LocalTime.of(23, 0),
     sleepingSince: Instant? = null,
+    previousAxis: TimelineAxis? = null,
 ): HomeState {
     val today = now.atZone(zone).toLocalDate()
     val last = sessions.maxByOrNull { it.end }
@@ -68,12 +69,12 @@ fun homeState(
         is NightBlock.Missing -> night.placeholder.end
         is NightBlock.Sleeping -> nextDefaultWake(night.since, zone)
     }
-    val middle = when (night) {
-        is NightBlock.Recorded -> night.session.start.plus(night.session.duration.dividedBy(2))
-        is NightBlock.Missing -> night.placeholder.start.plus(night.placeholder.duration.dividedBy(2))
-        is NightBlock.Sleeping -> night.since.plus(Duration.ofHours(4))
+    val (nightStart, nightEnd) = when (night) {
+        is NightBlock.Recorded -> night.session.start to night.session.end
+        is NightBlock.Missing -> night.placeholder.start to night.placeholder.end
+        is NightBlock.Sleeping -> night.since to maxOf(now, night.since.plus(Duration.ofHours(8)))
     }
-    val axis = timelineAxis(middle, zone)
+    val axis = chooseAxis(previousAxis, nightStart, nightEnd, now, zone)
     var bed = today.atTime(usualBedtime).atZone(zone).toInstant()
     if (!bed.isAfter(now)) bed = today.plusDays(1).atTime(usualBedtime).atZone(zone).toInstant()
     return HomeState(
@@ -112,6 +113,8 @@ class HomeViewModel(
     private val zone: ZoneId,
     ticks: Flow<Unit> = everyThirtySeconds(),
 ) {
+    private var lastAxis: TimelineAxis? = null
+
     /** Re-read on every session change and tick so the now line and a running sleep stay current. */
     val state: Flow<HomeState> = combine(
         sessions.observeSince(clock().minus(Duration.ofDays(15))),
@@ -121,6 +124,6 @@ class HomeViewModel(
     ) { list, need, bedtime, _ -> Triple(list, need, bedtime) }
         .map { (list, need, bedtime) ->
             val asleep = settings.loadDetectorState()?.takeIf { it.asleep }?.sessionStart
-            homeState(list, need, clock(), zone, bedtime ?: LocalTime.of(23, 0), asleep)
+            homeState(list, need, clock(), zone, bedtime ?: LocalTime.of(23, 0), asleep, lastAxis).also { lastAxis = it.axis }
         }
 }
