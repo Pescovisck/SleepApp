@@ -26,17 +26,21 @@ class TimelineTest {
     @Test fun `snap handles seconds`() =
         assertEquals(at(2026, 12, 17, 22, 30), snapToQuarter(at(2026, 12, 17, 22, 22, 30)))
 
-    @Test fun `axis starts an hour before the night's hour and is 30 hours long`() {
-        val axis = timelineAxis(at(2026, 12, 16, 23, 10), zone)
-        assertEquals(at(2026, 12, 16, 22, 0), axis.start)
-        assertEquals(Duration.ofHours(30), Duration.between(axis.start, axis.end))
-        assertEquals(70L, axis.minutesFromStart(at(2026, 12, 16, 23, 10)))
-        assertEquals(at(2026, 12, 16, 23, 10), axis.instantAt(70))
+    @Test fun `axis starts at 18-00 the day before the night's middle and is 36 hours long`() {
+        val axis = timelineAxis(at(2026, 12, 17, 3, 0), zone)
+        assertEquals(at(2026, 12, 16, 18, 0), axis.start)
+        assertEquals(Duration.ofHours(36), Duration.between(axis.start, axis.end))
+        assertEquals(310L, axis.minutesFromStart(at(2026, 12, 16, 23, 10)))
+        assertEquals(at(2026, 12, 16, 23, 10), axis.instantAt(310))
     }
 
-    @Test fun `axis is 30 real hours across the autumn clock change`() {
-        val axis = timelineAxis(at(2026, 10, 24, 23, 10), zone)
-        assertEquals(Duration.ofHours(30), Duration.between(axis.start, axis.end))
+    @Test fun `axis stays put while the night is dragged within the same night`() =
+        assertEquals(timelineAxis(at(2026, 12, 17, 2, 0), zone), timelineAxis(at(2026, 12, 17, 5, 0), zone))
+
+    @Test fun `axis is 36 real hours across the autumn clock change`() {
+        val axis = timelineAxis(at(2026, 10, 25, 1, 0), zone)
+        assertEquals(at(2026, 10, 24, 18, 0), axis.start)
+        assertEquals(Duration.ofHours(36), Duration.between(axis.start, axis.end))
     }
 
     private val now = at(2026, 12, 17, 10, 0)

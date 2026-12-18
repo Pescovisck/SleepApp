@@ -45,7 +45,7 @@ data class HomeState(
     val tonight: Instant,
 )
 
-/** Today's wake time is the end of last night's sleep if it ended today, otherwise 07:00. */
+/** The energy curve is anchored to the end of the night shown (07:00 after a sleep that is still running). */
 fun homeState(
     sessions: List<SleepSession>,
     need: Duration,
@@ -57,23 +57,34 @@ fun homeState(
     val today = now.atZone(zone).toLocalDate()
     val last = sessions.maxByOrNull { it.end }
     val debt = sleepDebt(sessions, need, today, zone)
-    val wake = last?.end?.takeIf { it.atZone(zone).toLocalDate() == today } ?: defaultWake(today, zone)
     val night = when {
         sleepingSince != null -> NightBlock.Sleeping(sleepingSince)
         needsPlaceholder(sessions, null, now) -> NightBlock.Missing(placeholderNight(now, usualBedtime, zone))
         else -> NightBlock.Recorded(last!!)
     }
-    val anchor = when (night) {
-        is NightBlock.Recorded -> night.session.start
-        is NightBlock.Sleeping -> night.since
-        is NightBlock.Missing -> night.placeholder.start
+    // The energy day starts when the night on screen ends, so the curve begins right under the block.
+    val wake = when (night) {
+        is NightBlock.Recorded -> night.session.end
+        is NightBlock.Missing -> night.placeholder.end
+        is NightBlock.Sleeping -> nextDefaultWake(night.since, zone)
+    }
+    val middle = when (night) {
+        is NightBlock.Recorded -> night.session.start.plus(night.session.duration.dividedBy(2))
+        is NightBlock.Missing -> night.placeholder.start.plus(night.placeholder.duration.dividedBy(2))
+        is NightBlock.Sleeping -> night.since.plus(Duration.ofHours(4))
     }
     var bed = today.atTime(usualBedtime).atZone(zone).toInstant()
     if (!bed.isAfter(now)) bed = today.plusDays(1).atTime(usualBedtime).atZone(zone).toInstant()
     return HomeState(
-        last, night, timelineAxis(anchor, zone), debt,
+        last, night, timelineAxis(middle, zone), debt,
         energyDay(wake, debt), energyMarkers(wake, debt), energyAt(wake, now, debt), wake, bed,
     )
+}
+
+private fun nextDefaultWake(after: Instant, zone: ZoneId): Instant {
+    val date = after.atZone(zone).toLocalDate()
+    val seven = defaultWake(date, zone)
+    return if (seven.isAfter(after)) seven else defaultWake(date.plusDays(1), zone)
 }
 
 private fun everyThirtySeconds(): Flow<Unit> = flow { while (true) { emit(Unit); delay(30_000) } }

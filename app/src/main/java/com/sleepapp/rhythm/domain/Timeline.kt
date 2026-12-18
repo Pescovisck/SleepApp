@@ -4,9 +4,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
-private val AXIS_LENGTH: Duration = Duration.ofHours(30)
+private val AXIS_LENGTH: Duration = Duration.ofHours(36)
 private val MIN_NIGHT: Duration = Duration.ofMinutes(90)
 private val MAX_NIGHT: Duration = Duration.ofHours(16)
 private val PLACEHOLDER_LENGTH: Duration = Duration.ofHours(7)
@@ -19,9 +18,12 @@ data class TimelineAxis(val start: Instant, val end: Instant) {
     fun instantAt(minutes: Long): Instant = start.plus(Duration.ofMinutes(minutes))
 }
 
-/** Starts one hour before the hour in which the night begins, so the night shows whole. */
-fun timelineAxis(nightStart: Instant, zone: ZoneId): TimelineAxis {
-    val start = nightStart.atZone(zone).truncatedTo(ChronoUnit.HOURS).toInstant().minus(Duration.ofHours(1))
+/**
+ * Starts at 18:00 on the day before the night's middle, so the whole night shows with room to drag either
+ * edge, and does not move while the night is being edited.
+ */
+fun timelineAxis(nightMiddle: Instant, zone: ZoneId): TimelineAxis {
+    val start = nightMiddle.atZone(zone).toLocalDate().minusDays(1).atTime(18, 0).atZone(zone).toInstant()
     return TimelineAxis(start, start.plus(AXIS_LENGTH))
 }
 

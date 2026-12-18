@@ -3,7 +3,10 @@ package com.sleepapp.rhythm.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -92,8 +95,8 @@ fun TimelineHome(
         val widthPx = with(density) { maxWidth.toPx() }
         val labelPx = with(density) { LABEL_WIDTH.toPx() }
         val blockLeft = labelPx + with(density) { 8.dp.toPx() }
-        val blockWidthPx = (widthPx - blockLeft) * 0.5f
-        val curveLeft = blockLeft + blockWidthPx + with(density) { 12.dp.toPx() }
+        val blockWidthPx = (widthPx - blockLeft) * 0.36f
+        val curveLeft = blockLeft + blockWidthPx + with(density) { 48.dp.toPx() }
         val curveWidth = widthPx - curveLeft - with(density) { 12.dp.toPx() }
 
         Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -113,7 +116,7 @@ fun TimelineHome(
                         if (first) { path.moveTo(x, y); first = false } else path.lineTo(x, y)
                     }
                     val nowY = yOf(now)
-                    val stroke = Stroke(width = 5.dp.toPx() / 2f, cap = StrokeCap.Round)
+                    val stroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
                     clipRect(top = 0f, bottom = nowY) { drawPath(path, energyColor, style = stroke) }
                     clipRect(top = nowY, bottom = size.height) { drawPath(path, energyColor.copy(alpha = 0.45f), style = stroke) }
                     drawLine(nowColor, Offset(labelPx - 6.dp.toPx(), nowY), Offset(size.width, nowY), strokeWidth = 2.dp.toPx())
@@ -128,9 +131,9 @@ fun TimelineHome(
                     )
                 }
 
-                EnergyChip("Peak", state.markers.peak, zone, ::yOf, curveLeft, curveWidth)
-                EnergyChip("Dip", state.markers.dip, zone, ::yOf, curveLeft, curveWidth)
-                EnergyChip("Second wind", state.markers.secondWind, zone, ::yOf, curveLeft, curveWidth)
+                EnergyChip("Peak", state.markers.peak, zone, ::yOf)
+                EnergyChip("Dip", state.markers.dip, zone, ::yOf)
+                EnergyChip("Second wind", state.markers.secondWind, zone, ::yOf)
                 TonightMarker(state.tonight, zone, ::yOf, blockLeft, blockWidthPx)
 
                 NightBlockView(
@@ -144,18 +147,19 @@ fun TimelineHome(
 }
 
 @Composable
-private fun EnergyChip(
-    label: String, at: Instant, zone: ZoneId, yOf: (Instant) -> Float, curveLeft: Float, curveWidth: Float,
-) {
-    Text(
-        "$label ${formatClock(at, zone)}",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .offset { IntOffset((curveLeft + curveWidth * 0.55f).roundToInt(), yOf(at).roundToInt() - 10.dp.roundToPx()) }
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+private fun EnergyChip(label: String, at: Instant, zone: ZoneId, yOf: (Instant) -> Float) {
+    Box(Modifier.fillMaxWidth().offset { IntOffset(0, yOf(at).roundToInt() - 12.dp.roundToPx()) }) {
+        Text(
+            "$label ${formatClock(at, zone)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+    }
 }
 
 @Composable
@@ -181,6 +185,8 @@ private fun TonightMarker(at: Instant, zone: ZoneId, yOf: (Instant) -> Float, le
     )
 }
 
+private enum class Edge { START, END }
+
 @Composable
 private fun NightBlockView(
     state: HomeState,
@@ -196,28 +202,33 @@ private fun NightBlockView(
 ) {
     val night = state.night
     val sleeping = night is NightBlock.Sleeping
+    val missing = night is NightBlock.Missing
     val base: SleepSession = when (night) {
         is NightBlock.Recorded -> night.session
         is NightBlock.Missing -> night.placeholder
         is NightBlock.Sleeping -> SleepSession("sleeping", night.since, maxOf(now, night.since.plusSeconds(60)), SleepSession.Source.AUTO)
     }
-    val missing = night is NightBlock.Missing
     var preview by remember(base) { mutableStateOf<SleepSession?>(null) }
     val shown = preview ?: base
     val axis = state.axis
     val haptics = LocalHapticFeedback.current
-    val currentBase by rememberUpdatedState(base)
-    val currentShown by rememberUpdatedState(shown)
-    val widthDp = with(LocalDensity.current) { widthPx.toDp() }
-    val heightPx = yOf(shown.end) - yOf(shown.start)
-    val heightDp = with(LocalDensity.current) { heightPx.toDp() }
-
-    fun commit(s: SleepSession) { if (sleeping) onEndSleep(s.end) else onNightChanged(s) }
+    val density = LocalDensity.current
     val startHandle = !sleeping
     val endHandle = !sleeping || Duration.between(base.start, now).toMinutes() >= MIN_SLEEP_FOR_HANDLE_MINUTES
+
+    fun commit(s: SleepSession) { if (sleeping) onEndSleep(s.end) else onNightChanged(s) }
+    val currentBase by rememberUpdatedState(base)
+    val currentShown by rememberUpdatedState(shown)
+    val currentNow by rememberUpdatedState(now)
+    val currentYOf by rememberUpdatedState(yOf)
+    val currentCommit by rememberUpdatedState(::commit)
+    val grabPx = with(density) { 28.dp.toPx() }
+
     val container = MaterialTheme.colorScheme.primaryContainer
     val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
     val outline = MaterialTheme.colorScheme.primary
+    val widthDp = with(density) { widthPx.toDp() }
+    val heightDp = with(density) { (yOf(shown.end) - yOf(shown.start)).toDp() }
 
     val actions = buildList {
         if (startHandle) {
@@ -230,23 +241,58 @@ private fun NightBlockView(
         }
     }
 
+    // Dragging is read here, on a layer that never moves, with absolute positions. Reading it on the edge
+    // that is being resized made the finger and the edge chase each other and the screen jump.
     Box(
-        Modifier
-            .offset { IntOffset(left.roundToInt(), yOf(shown.start).roundToInt()) }
-            .width(widthDp)
-            .height(heightDp)
-            .semantics(mergeDescendants = true) { customActions = actions }
-            .then(
-                if (missing) Modifier.drawBehind {
-                    drawRoundRect(
-                        outline, cornerRadius = CornerRadius(20.dp.toPx()),
-                        style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f))),
-                    )
-                } else Modifier.background(container, RoundedCornerShape(20.dp)),
-            )
-            .then(if (sleeping) Modifier else Modifier.clickable(onClick = onEditNight)),
+        Modifier.fillMaxSize().pointerInput(startHandle, endHandle, hourPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val s = currentShown
+                val topY = currentYOf(s.start)
+                val bottomY = currentYOf(s.end)
+                val inside = down.position.x in left..(left + widthPx)
+                val edge = when {
+                    !inside -> null
+                    startHandle && kotlin.math.abs(down.position.y - topY) <= grabPx -> Edge.START
+                    endHandle && kotlin.math.abs(down.position.y - bottomY) <= grabPx -> Edge.END
+                    else -> null
+                } ?: return@awaitEachGesture
+                val grab = down.position.y - if (edge == Edge.START) topY else bottomY
+                var lastEdge: Instant? = null
+                var latest: SleepSession? = null
+                val slop = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                verticalDrag(slop.id) { change ->
+                    change.consume()
+                    val proposed = dragToInstant(axis, change.position.y - grab, hourPx)
+                    val moved = if (edge == Edge.START) moveStart(currentBase, proposed) else moveEnd(currentBase, proposed, currentNow)
+                    val movedEdge = if (edge == Edge.START) moved.start else moved.end
+                    if (movedEdge != lastEdge) {
+                        lastEdge = movedEdge
+                        latest = moved
+                        preview = moved
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+                latest?.let { currentCommit(it) }
+            }
+        },
     ) {
-        Column(Modifier.align(Alignment.Center).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .offset { IntOffset(left.roundToInt(), yOf(shown.start).roundToInt()) }
+                .width(widthDp)
+                .height(heightDp)
+                .semantics(mergeDescendants = true) { customActions = actions }
+                .then(
+                    if (missing) Modifier.drawBehind {
+                        drawRoundRect(
+                            outline, cornerRadius = CornerRadius(20.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f))),
+                        )
+                    } else Modifier.background(container, RoundedCornerShape(20.dp)),
+                )
+                .then(if (sleeping) Modifier else Modifier.clickable(onClick = onEditNight)),
+        ) {
             Text(
                 when {
                     missing -> "Drag to add last night"
@@ -256,71 +302,30 @@ private fun NightBlockView(
                 style = MaterialTheme.typography.titleMedium,
                 color = if (missing) outline else onContainer,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
             )
-            Text(
-                "${formatClock(shown.start, zone)} to ${if (sleeping) "now" else formatClock(shown.end, zone)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (missing) MaterialTheme.colorScheme.onSurfaceVariant else onContainer,
-            )
+            if (startHandle) GripBar(Modifier.align(Alignment.TopCenter), onContainer)
+            if (endHandle) GripBar(Modifier.align(Alignment.BottomCenter), onContainer)
         }
-        if (startHandle) Handle(Modifier.align(Alignment.TopCenter), onContainer) { edge ->
-            DragEdge(
-                yOf = { yOf(currentShown.start) },
-                toNight = { y -> moveStart(currentBase, dragToInstant(axis, y, hourPx)) },
-                current = { currentShown.start },
-                changed = { preview = it; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                done = { commit(it) },
-                modifier = edge,
-            )
-        }
-        if (endHandle) Handle(Modifier.align(Alignment.BottomCenter), onContainer) { edge ->
-            DragEdge(
-                yOf = { yOf(currentShown.end) },
-                toNight = { y -> moveEnd(currentBase, dragToInstant(axis, y, hourPx), now) },
-                current = { currentShown.end },
-                changed = { preview = it; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                done = { commit(it) },
-                modifier = edge,
-                endEdge = true,
-            )
-        }
+        // Start and end times sit beside the edges they belong to.
+        EdgeTime(formatClock(shown.start, zone), left + widthPx, yOf(shown.start), missing)
+        EdgeTime(if (sleeping) "now" else formatClock(shown.end, zone), left + widthPx, yOf(shown.end), missing)
     }
 }
 
 @Composable
-private fun Handle(modifier: Modifier, color: Color, drag: @Composable (Modifier) -> Modifier) {
-    val dragModifier = drag(Modifier)
-    Box(modifier.fillMaxWidth().height(HANDLE_HEIGHT).then(dragModifier), contentAlignment = Alignment.Center) {
+private fun GripBar(modifier: Modifier, color: Color) {
+    Box(modifier.height(HANDLE_HEIGHT).fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(Modifier.size(width = 36.dp, height = 4.dp).background(color.copy(alpha = 0.6f), RoundedCornerShape(2.dp)))
     }
 }
 
-/** Drag on one edge: previews each new quarter hour, reports the final night when the finger lifts. */
 @Composable
-private fun DragEdge(
-    yOf: () -> Float,
-    toNight: (Float) -> SleepSession,
-    current: () -> Instant,
-    changed: (SleepSession) -> Unit,
-    done: (SleepSession) -> Unit,
-    modifier: Modifier,
-    endEdge: Boolean = false,
-): Modifier {
-    var lastEdge by remember { mutableStateOf<Instant?>(null) }
-    var latest by remember { mutableStateOf<SleepSession?>(null) }
-    var y by remember { mutableStateOf(0f) }
-    return modifier.pointerInput(endEdge) {
-        detectVerticalDragGestures(
-            onDragStart = { y = yOf(); lastEdge = current(); latest = null },
-            onVerticalDrag = { change, delta ->
-                change.consume()
-                y += delta
-                val night = toNight(y)
-                val edge = if (endEdge) night.end else night.start
-                if (edge != lastEdge) { lastEdge = edge; latest = night; changed(night) }
-            },
-            onDragEnd = { latest?.let(done) },
-            onDragCancel = { latest = null },
-        )
-    }
+private fun EdgeTime(text: String, x: Float, y: Float, dashed: Boolean) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = if (dashed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.offset { IntOffset((x + 8.dp.toPx()).roundToInt(), y.roundToInt() - 10.dp.roundToPx()) },
+    )
 }

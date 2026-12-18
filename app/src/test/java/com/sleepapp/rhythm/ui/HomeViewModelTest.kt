@@ -32,7 +32,7 @@ class HomeViewModelTest {
         val s = homeState(emptyList(), need, now, utc)
         assertNull(s.lastNight)
         assertEquals(Duration.ZERO, s.debt)
-        assertEquals(Instant.parse("2026-12-17T07:00:00Z").plus(Duration.ofMinutes(210)), s.markers.peak)
+        assertEquals(Instant.parse("2026-12-17T06:00:00Z").plus(Duration.ofMinutes(210)), s.markers.peak)
         assertEquals(65, s.curve.size)
     }
 
@@ -44,9 +44,10 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun staleSessionFromYesterdayFallsBackToDefaultWake() {
-        val s = homeState(listOf(night("a", "2026-12-16T06:30:00Z")), need, now, utc)
-        assertEquals(Instant.parse("2026-12-17T07:00:00Z").plus(Duration.ofMinutes(210)), s.markers.peak)
+    fun curveStaysAnchoredToTheShownNightAfterMidnight() {
+        val after = Instant.parse("2026-12-18T01:00:00Z")
+        val s = homeState(listOf(night("a", "2026-12-17T06:30:00Z")), need, after, utc)
+        assertEquals(Instant.parse("2026-12-17T06:30:00Z"), s.wake)
     }
 
     @Test
@@ -72,7 +73,7 @@ class HomeViewModelTest {
         val s = homeState(listOf(night("a", "2026-12-17T06:32:00Z")), need, now, utc, bedtime)
         val recorded = s.night as NightBlock.Recorded
         assertEquals("a", recorded.session.id)
-        assertEquals(Instant.parse("2026-12-16T22:00:00Z"), s.axis.start) // night starts 23:32
+        assertEquals(Instant.parse("2026-12-16T18:00:00Z"), s.axis.start) // night 23:32 to 06:32
     }
 
     @Test
@@ -81,7 +82,8 @@ class HomeViewModelTest {
         val missing = s.night as NightBlock.Missing
         assertEquals(Instant.parse("2026-12-16T23:00:00Z"), missing.placeholder.start)
         assertEquals(Duration.ofHours(7), missing.placeholder.duration)
-        assertEquals(Instant.parse("2026-12-16T22:00:00Z"), s.axis.start)
+        assertEquals(Instant.parse("2026-12-16T18:00:00Z"), s.axis.start)
+        assertEquals(missing.placeholder.end, s.wake)
     }
 
     @Test
@@ -95,7 +97,8 @@ class HomeViewModelTest {
         val since = Instant.parse("2026-12-17T01:20:00Z")
         val s = homeState(emptyList(), need, now, utc, bedtime, sleepingSince = since)
         assertEquals(NightBlock.Sleeping(since), s.night)
-        assertEquals(Instant.parse("2026-12-17T00:00:00Z"), s.axis.start)
+        assertEquals(Instant.parse("2026-12-16T18:00:00Z"), s.axis.start)
+        assertEquals(Instant.parse("2026-12-17T07:00:00Z"), s.wake)
     }
 
     @Test
