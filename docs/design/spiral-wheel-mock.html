@@ -1,0 +1,122 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,slnt,wdth,wght@8..144,-10..0,25..151,100..1000&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap');
+.ms{font-family:'Material Symbols Rounded';font-weight:normal;font-size:20px;line-height:1;display:inline-block;font-feature-settings:'liga'}
+.wrap{display:flex;gap:30px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.ph{width:308px;background:#101116;color:#e3e1e9;border-radius:34px;padding:12px 10px 10px;font-family:'Roboto Flex',Roboto,Arial,sans-serif;box-shadow:0 8px 30px #0007;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;padding:0 10px 2px}
+.big{font-variation-settings:'wdth' 40,'slnt' -10,'wght' 500,'opsz' 144;font-size:40px;line-height:1;padding:2px 10px 0}
+.sub{font-size:11px;color:#a9a9b6;padding:2px 10px 2px;min-height:15px}
+svg text{font-family:'Roboto Flex',Roboto,Arial}
+.side{width:320px;font:13.5px/1.5 Roboto,Arial;color:#c9c9d3}
+.side h3{font:600 15px 'Roboto Flex',Arial;color:#e8e8ee;margin:0 0 6px}
+.side li{margin:6px 0}
+.ctl{margin-top:14px;padding:12px;background:#1a1b22;border-radius:14px}
+.ctl label{display:block;font-size:12px;color:#a9a9b6;margin-bottom:6px}
+.ctl input{width:100%}
+.btn{display:inline-block;margin:8px 6px 0 0;padding:6px 14px;border-radius:12px;background:#2f3a6b;color:#fff;font-size:12px;cursor:pointer;border:0}
+</style>
+
+<h2>Travelling along the cylinder</h2>
+<p class="subtitle">Move the slider like you would turn the wheel. While you hold it you fly along a tunnel and the spiral is on the wall around you. Release and it glides to the nearest day and closes into a circle.</p>
+
+<div class="wrap">
+<div class="ph"><div class="top"><span>Rhythm</span><span class="ms">settings</span></div>
+<div class="big" id="big"></div><div class="sub" id="sub"></div>
+<svg id="v" viewBox="0 0 288 560" width="288"></svg></div>
+
+<div class="side">
+<h3>How it works</h3>
+<ul>
+<li><b>Resting:</b> you look straight down the cylinder at one ring: the day you are on.</li>
+<li><b>Holding:</b> you travel along the axis. The spiral that runs round the wall comes into view, one turn per day. Later days are farther down the tunnel and smaller, earlier ones sweep past you and grow toward the edges.</li>
+<li><b>Release:</b> it glides to the nearest day and the walls fade, leaving that day's circle.</li>
+</ul>
+<div class="ctl"><label>Hold and drag to travel (days)</label><input id="sl" type="range" min="-4" max="2" step="0.01" value="0">
+<button class="btn" id="today">Back to today</button><button class="btn" id="prev">Yesterday</button></div>
+</div>
+</div>
+
+<script>
+var NS='http://www.w3.org/2000/svg';
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function energy(m){var a=[[0,35],[210,90],[480,55],[660,75],[900,20],[1440,35]];m=((m%1440)+1440)%1440;for(var i=0;i<a.length-1;i++){if(m>=a[i][0]&&m<=a[i+1][0]){var f=(m-a[i][0])/(a[i+1][0]-a[i][0]);return a[i][1]+(a[i+1][1]-a[i][1])*(1-Math.cos(Math.PI*f))/2}}return 35}
+function mix(a,b,t){var A=[1,3,5].map(function(i){return parseInt(a.substr(i,2),16)}),B=[1,3,5].map(function(i){return parseInt(b.substr(i,2),16)});return 'rgb('+A.map(function(x,i){return Math.round(x+(B[i]-x)*t)}).join(',')+')'}
+function hh(h){var m=Math.round(h*60);return ('0'+Math.floor(m/60)%24).slice(-2)+':'+('0'+m%60).slice(-2)}
+function line(p){return 'M'+p.map(function(q){return q[0].toFixed(1)+','+q[1].toFixed(1)}).join(' L')}
+var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dateOf(k){var d=new Date(2026,11,18+k);return DN[d.getDay()]+' '+d.getDate()+' '+MN[d.getMonth()]}
+function wakeOf(k){return 6.4+((k*7+35)%6)*0.28}          // hour the night before day k ended
+function bedOf(k){return -(24-(23+(((k*5+40)%5)*0.3)))}     // negative: hours before midnight of day k
+var CX=144,CY=140,R=100,A=0.85;
+function rad(depth){var a=A*open;return (depth>-0.8||a==0)?R/(1+a*depth):R*4}   // at rest a=0: every ring has the same size, so the day is a true circle   // perspective radius, depth in days ahead of the camera
+function pos(d,cam){var depth=d-cam;var r=rad(depth);var a=((d%1)+1)%1*2*Math.PI-Math.PI/2;return [CX+r*Math.cos(a),CY+r*Math.sin(a),r,depth]}
+var cam=0,open=0,dragging=false,sel=0;
+
+function draw(){
+ var s=document.getElementById('v');while(s.firstChild)s.removeChild(s.firstChild);
+ var nearest=Math.round(cam);sel=nearest;
+ // --- tunnel wall rings (one per midnight) ---
+ for(var k=Math.floor(cam)-1;k<=Math.ceil(cam)+4;k++){var depth=k-cam;if(depth<-0.6)continue;var r=rad(depth);
+   el('circle',{cx:CX,cy:CY,r:r,fill:'none',stroke:'#2a2b35','stroke-width':1,opacity:open*Math.max(.15,1-depth*.22)},s)}
+ // --- the base ring for the day in front (always visible) ---
+ var front=nearest, fr=rad(front-cam);
+ // hour ticks on the front ring when settled
+ if(open<.6){for(var h=0;h<24;h++){var a=h/24*2*Math.PI-Math.PI/2,r1=fr+14,r2=fr+(h%6==0?22:18);el('line',{x1:CX+r1*Math.cos(a),y1:CY+r1*Math.sin(a),x2:CX+r2*Math.cos(a),y2:CY+r2*Math.sin(a),stroke:'#5a5b66','stroke-width':h%6==0?2:1,opacity:1-open*1.6},s)}
+   [[0,'00'],[6,'06'],[12,'12'],[18,'18']].forEach(function(p){var a=p[0]/24*2*Math.PI-Math.PI/2,r=fr+34;var t=el('text',{x:CX+r*Math.cos(a),y:CY+r*Math.sin(a)+3,'text-anchor':'middle','font-size':9.5,fill:'#a9a9b6',opacity:1-open*1.6},s);t.textContent=p[1]})}
+ // --- helix: the spiral running along the wall, faded by distance ---
+ var from=cam-0.7,to=cam+4;
+ var seg=0.01;
+ for(var d=from;d<to;d+=seg){var k=Math.floor(d);var h=(d-k)*24;var wk=wakeOf(k),bd=24+bedOf(k+1);
+   var inSleep=(h<wk)||(h>bd);                            // night: before wake, after bedtime
+   var en=energy((h-wk)*60);
+   var p=pos(d,cam),q=pos(d+seg*1.1,cam);var depth=p[3];
+   var inFront=(k==front);
+   var fog=Math.max(.12,1-Math.max(0,depth)*.27);
+   var op=(inFront?1:Math.max(.12,(open*1.0+.0)))*fog; if(!inFront)op*=open;
+   if(op<.03)continue;
+   var w=(2+en*0.075)*(p[2]/R)*(inFront?1.15:1);
+   var col=inSleep?'#8a97ff':mix('#3b3f8f','#f3c969',Math.max(0,(en-20)/75));
+   if(inSleep)w=(8)*(p[2]/R);
+   el('line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:col,'stroke-width':Math.max(.6,w),'stroke-linecap':'round',opacity:op},s)}
+ // --- midnight ray with date labels ---
+ for(var k=Math.floor(cam);k<=Math.ceil(cam)+3;k++){var depth=k-cam;if(depth<-0.4)continue;var r=rad(depth);var on=(k==front);var op=open;if(op<.05)continue;
+   var t=el('text',{x:CX+4,y:CY-r-3,'font-size':Math.max(7,11*(r/R)+1),fill:on?'#fff':'#9a9ba6','font-weight':on?700:500,opacity:op*Math.max(.35,1-depth*.2)},s);t.textContent=dateOf(k)}
+ // --- handles + now on the front ring when settled ---
+ if(open<.5){var wk=wakeOf(front),bd=24+bedOf(front);[wk,bd-24+0].forEach(function(h,i){var hh2=i==0?wk:bd;var a=hh2/24*2*Math.PI-Math.PI/2;var x=CX+fr*Math.cos(a),y=CY+fr*Math.sin(a);
+     el('circle',{cx:x,cy:y,r:10,fill:'#2a2f78',stroke:'#e1e4ff','stroke-width':2,opacity:1-open*2},s);var tx=el('text',{x:x,y:y+3.5,'text-anchor':'middle','font-size':10,fill:'#fff',opacity:1-open*2},s);tx.textContent='≡'});
+   if(front==0){var a=13.33/24*2*Math.PI-Math.PI/2;el('circle',{cx:CX+fr*Math.cos(a),cy:CY+fr*Math.sin(a),r:6,fill:'#ff8a7a',stroke:'#101116','stroke-width':2.5,opacity:1-open*2},s)}}
+ // centre label
+ var cT=el('text',{x:CX,y:CY+3,'text-anchor':'middle','font-size':18,fill:'#e3e1e9',style:"font-variation-settings:'wdth' 40,'slnt' -10,'wght' 500,'opsz' 144"},s);cT.textContent=dateOf(front).split(' ')[0];
+ var cD=el('text',{x:CX,y:CY+16,'text-anchor':'middle','font-size':8.5,fill:'#a9a9b6'},s);cD.textContent=dateOf(front).split(' ').slice(1).join(' ');
+ // --- lower half: unrolled day (dims while travelling) ---
+ var g=el('g',{opacity:1-open*.65},s);
+ var X0=22,X1=274,Y0=508,Y1=356;function X(h){return X0+(X1-X0)*h/24}function Y(v){return Y0-(Y0-Y1)*v/100}
+ var wk=wakeOf(front),bd=24+bedOf(front+1);
+ var tt=el('text',{x:X0,y:322,'font-size':11.5,fill:'#e8e8ee','font-weight':600},g);tt.textContent=dateOf(front)+' · energy through the day';
+ if(front!=0){var cg=el('g',{},g);el('rect',{x:176,y:308,width:98,height:20,rx:10,fill:'#2f3a6b',stroke:'#b6c4ff'},cg);var tc=el('text',{x:225,y:322,'text-anchor':'middle','font-size':10,fill:'#fff','font-weight':600},cg);tc.textContent='↩ Back to today'}
+ el('rect',{x:X(0),y:Y1-6,width:X(wk)-X(0),height:Y0-Y1+12,rx:10,fill:'#7f8be8',opacity:.3},g);
+ el('rect',{x:X(bd),y:Y1-6,width:X(24)-X(bd),height:Y0-Y1+12,rx:10,fill:'#7f8be8',opacity:.12,stroke:'#7f8be8','stroke-dasharray':'3 4'},g);
+ for(var h=0;h<=24;h+=3){el('line',{x1:X(h),x2:X(h),y1:Y1-6,y2:Y0+6,stroke:'#23242c'},g);var l=el('text',{x:X(h),y:Y0+19,'text-anchor':'middle','font-size':9,fill:'#8d8e99'},g);l.textContent=('0'+h).slice(-2)}
+ var cp=[];for(var h=0;h<=24;h+=0.2)cp.push([X(h),Y(energy((h-wk)*60))]);
+ el('path',{d:line(cp)+' L'+X(24)+','+Y0+' L'+X(0)+','+Y0+'Z',fill:'#f3c969',opacity:.12},g);el('path',{d:line(cp),fill:'none',stroke:'#f3c969','stroke-width':3,'stroke-linecap':'round'},g);
+ [['Peak',wk+3.5,'#f3c969',1],['Dip',wk+8,'#9aa4ff',0],['Second wind',wk+11,'#f3c969',1]].forEach(function(m){var x=X(m[1]),y=Y(energy((m[1]-wk)*60));el('circle',{cx:x,cy:y,r:5,fill:'#101116',stroke:m[2],'stroke-width':2.5},g);var t=el('text',{x:Math.min(Math.max(x,62),238),y:y+(m[3]?-11:21),'text-anchor':'middle','font-size':10,fill:'#f0f0f6','font-weight':600},g);t.textContent=m[0]+' '+hh(m[1])});
+ if(front==0){var nx=X(13.33);el('line',{x1:nx,x2:nx,y1:Y1-8,y2:Y0+6,stroke:'#ff8a7a','stroke-width':2},g);el('circle',{cx:nx,cy:Y1-8,r:4,fill:'#ff8a7a'},g)}
+ el('rect',{x:X(wk)-22,y:Y1-19,width:44,height:20,rx:10,fill:'#2a2f78',stroke:'#aab4ff'},g);var bt=el('text',{x:X(wk),y:Y1-5,'text-anchor':'middle','font-size':10.5,fill:'#fff','font-weight':600},g);bt.textContent=hh(wk);
+ // header
+ var dur=(wk-bedOf(front)-0)+0; var m=Math.round((wk-bedOf(front))*60);
+ document.getElementById('big').textContent=Math.floor(m/60)+'h '+('0'+m%60).slice(-2)+'m';
+ document.getElementById('sub').textContent=open>.5?(dateOf(front)+' · travelling '+(cam<0?Math.abs(Math.round(cam*10)/10)+' days back':'forward')):(front==0?'Last night, '+hh(24+bedOf(0))+' to '+hh(wk):dateOf(front)+' · night before: '+hh(24+bedOf(front))+' to '+hh(wk));
+}
+
+var sl=document.getElementById('sl');
+sl.addEventListener('input',function(){cam=-parseFloat(sl.value)*-1;dragging=true;target=1;kick()});
+sl.addEventListener('change',function(){dragging=false;settle()});
+document.getElementById('today').onclick=function(){sl.value=0;animateTo(0)};
+document.getElementById('prev').onclick=function(){sl.value=-1;animateTo(-1)};
+var target=0,raf=null;
+function kick(){if(!raf)raf=requestAnimationFrame(tick)}
+function tick(){raf=null;open+=(target-open)*.22;if(Math.abs(target-open)>.01){raf=requestAnimationFrame(tick)}else open=target;draw()}
+function settle(){var to=Math.round(cam);var from=cam,t0=performance.now();target=0;(function step(t){var f=Math.min(1,(t-t0)/450);var e=1-Math.pow(1-f,3);cam=from+(to-from)*e;sl.value=cam;open+=(0-open)*.2;draw();if(f<1)requestAnimationFrame(step);else{open=0;sl.value=to;draw()}})(performance.now())}
+function animateTo(to){target=1;var from=cam,t0=performance.now();(function step(t){var f=Math.min(1,(t-t0)/600);var e=f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2;cam=from+(to-from)*e;open=Math.sin(Math.PI*f)*(f<1?1:0);draw();if(f<1)requestAnimationFrame(step);else{cam=to;open=0;draw()}})(performance.now())}
+draw();
+</script>
